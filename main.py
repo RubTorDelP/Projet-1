@@ -1,10 +1,10 @@
-
 #----------------------------------------------------------------------
 #------------------------------Importation-----------------------------
 #----------------------------------------------------------------------
 
 import fltk
 import pickle
+import random
 
 #----------------------------------------------------------------------
 #------------------------------Constantes-------------------------------
@@ -16,6 +16,37 @@ RATIO = 16 / 9
 LARG = TAILLE_ECRAN[0]
 HAUT = LARG / RATIO
 
+COULEUR_FOND = "#D3D3D3"
+
+TAILLE_MIN = 3
+TAILLE_MAX = 16
+
+# 16 couleurs au maximum (une grille de n x n utilise n couleurs)
+COULEURS = [
+    "red", "blue", "green", "yellow", "magenta", "cyan", "orange", "purple",
+    "pink", "brown", "navy", "gold", "salmon", "turquoise", "chocolate",
+    "OliveDrab"
+]
+
+IMAGES = {
+    1: "images/cat.png",
+    2: "images/mouse.png"
+}
+
+# Correspondance entre les mots des commandes et les numéros des pièces
+PIECES = {"vide": 0, "chat": 1, "souris": 2}
+NOMS_PIECES = {0: "vide", 1: "un chat", 2: "une souris"}
+
+# Jetons du mode jeu : nom dans les commandes -> couleur affichée
+JETONS = {"vert": "green", "gris": "gray", "blanc": "white"}
+
+# Zones de l'écran (coordonnées virtuelles, fenêtre de 1600 x 900)
+zone_plateau = (100, 50, 900, 850)
+zone_colonne = (980, 50, 1110, 440)        # colonne fixe de 3 cases
+zone_grille_selec = (1110, 50, 1500, 440)  # grille carrée à côté
+zone_info = (980, 460, 1500, 640)          # panneau d'informations (jeu)
+zone_commande = (980, 720, 1500, 850)
+
 
 #----------------------------------------------------------------------
 #------------------------------Variables globales-----------------------
@@ -26,28 +57,38 @@ origine = (0, 0)
 
 taille = 5
 
-zone_plateau = (100, 50, 900, 850)
-zone_plateau_selec = (1100, 50, 1600, 500)
-zone_commande = (975, 550, 1550, 850)
-
-
 # Chaque case contient (type_piece, couleur)
 # 0 = vide, 1 = chat, 2 = souris
-
 plateau = [[(0, None) for col in range(taille)] for li in range(taille)]
-#plateau = [ [(0, "magenta"), (2, "red"), (0, "yellow"), (1, "yellow"), (0, "green")], [(2, "magenta"), (0, "blue"), (0, "yellow"), (0, "blue"), (1, "green")], [(0, "red"), (1, "blue"), (0, "red"), (0, "yellow"), (2, "yellow")], [(1, "magenta"), (0, "blue"), (2, "green"), (0, "magenta"), (0, "green")], [(0, "green"), (0, "red"), (1, "red"), (2, "blue"), (0, "magenta")], ]
-plateau_selec = [[(0, None) for col in range(3)] for li in range(3)]
 
-plateau_selec[0][0] = (1, "red")
-plateau_selec[1][0] = (2, "blue")
+mode = "editeur"            # "editeur" ou "jeu"
 
-type_placement = "Chat"
-couleur_placement = None
+# --- Éditeur
+outil = None                # None, "chat", "souris" ou "gomme"
+couleur_choisie = None      # None ou une couleur de COULEURS
+historique = []             # copies du plateau pour le bouton Annuler
 
+# --- Paramètres de partie
+vies_init = 3
+nb_joueurs = 2
+joueur_defi = 0             # indice du joueur qui propose le défi
+scores = [0] * nb_joueurs
 
-#commande
+# --- Mode jeu
+revele = []                 # revele[li][col] : True si la carte est retournée
+jetons = []                 # jetons[li][col] : ensemble de noms de jetons
+erreurs = set()             # cases retournées avec une mauvaise annonce
+annonce = None              # None, "chat", "souris" ou "vide"
+outil_jeton = None          # None, "vert", "gris", "blanc" ou "gomme"
+vies = 0
+defi_fini = False
+
+# --- Souris
+survol = None               # rectangle (virtuel) survolé par la souris
+
+# --- Commande
 commande = ""
-commande_retour = ""
+commande_retour = "Tapez aide pour la liste des commandes"
 commande_retour_couleur = "black"
 
 
@@ -68,6 +109,49 @@ def vers_virtuel(x, y):
 #----------------------------------------------------------------------
 #--------------------------Fonctions de dessin--------------------------
 #----------------------------------------------------------------------
+
+def affiche_rectangle(x0, y0, x1, y1, couleur="black", remplissage="",
+                      epaisseur=1):
+    """Dessine un rectangle donné en coordonnées virtuelles."""
+    ax, ay = vers_ecran(x0, y0)
+    bx, by = vers_ecran(x1, y1)
+    fltk.rectangle(ax, ay, bx, by, couleur=couleur, remplissage=remplissage,
+                   epaisseur=max(1, epaisseur * echelle))
+
+
+def affiche_cercle(x, y, r, remplissage):
+    """Dessine un cercle donné en coordonnées virtuelles."""
+    xe, ye = vers_ecran(x, y)
+    fltk.cercle(xe, ye, max(1, r * echelle), couleur="black",
+                remplissage=remplissage)
+
+
+def affiche_image(x0, y0, x1, y1, fichier):
+
+    ax, ay = vers_ecran(x0, y0)
+    bx, by = vers_ecran(x1, y1)
+
+    fltk.image(
+        (ax + bx) / 2,
+        (ay + by) / 2,
+        fichier,
+        largeur=max(1, int(bx - ax)),
+        hauteur=max(1, int(by - ay)),
+        ancrage="center"
+    )
+
+
+def affiche_texte(x, y, texte, taille, couleur="black", ancrage="nw"):
+
+    xe, ye = vers_ecran(x, y)
+
+    fltk.texte(
+        xe, ye, texte,
+        couleur=couleur,
+        taille=max(1, int(taille * echelle)),
+        ancrage=ancrage
+    )
+
 
 def affiche_grille(x0, y0, x1, y1, nombre, couleur="black"):
 
@@ -90,77 +174,20 @@ def affiche_grille(x0, y0, x1, y1, nombre, couleur="black"):
         fltk.ligne(ax, ay, bx, by, couleur=couleur)
 
 
-def affiche_image(x0, y0, x1, y1, fichier):
-
-    ax, ay = vers_ecran(x0, y0)
-    bx, by = vers_ecran(x1, y1)
-
-    fltk.image(
-        (ax + bx) / 2,
-        (ay + by) / 2,
-        fichier,
-        largeur=max(1, int(bx - ax)),
-        hauteur=max(1, int(by - ay)),
-        ancrage="center"
-    )
-
-
-def affiche_texte(x, y, texte, taille, couleur="black"):
-
-    xe, ye = vers_ecran(x, y)
-
-    fltk.texte(
-        xe, ye, texte,
-        couleur=couleur,
-        taille=max(1, int(taille * echelle))
-    )
-
-
-def affiche_plateau(plateau, x0, y0, x1, y1):
-
-    images = {
-        1: "images/cat.png",
-        2: "images/mouse.png"
-    }
-
-    nombre = len(plateau)
-
-    for li in range(nombre):
-        for col in range(nombre):
-
-            type_piece, couleur = plateau[li][col]
-
-            if type_piece in images:
-
-                if couleur is not None:
-                    fltk.rectangle(
-                        *[vers_ecran(x, y) for x, y in [
-                            coins_case(li, col, x0, y0, x1, y1, nombre)[:2],
-                            coins_case(li, col, x0, y0, x1, y1, nombre)[2:]
-                        ]],
-                        remplissage=couleur
-                    )
-
-                affiche_image(
-                    *coins_case(li, col, x0, y0, x1, y1, nombre),
-                    images[type_piece]
-                )
 #----------------------------------------------------------------------
 #------------------------sauvegarder et charger-------------------------
 #----------------------------------------------------------------------
-def sauvegarde(cle,val):
+
+def sauvegarde(cle, val):
     '''
     meme propriete que un dico mais non supprimer lors de la fin du programme
     entre : prend une cle et une donnée
     sortie: modifie le dico
     '''
-
-
-    import pickle
     try:
         with open("data", "rb") as fichier:
             dico = pickle.load(fichier)
-    except:
+    except (FileNotFoundError, EOFError, pickle.UnpicklingError):
         reset()
         with open("data", "rb") as fichier:
             dico = pickle.load(fichier)
@@ -176,65 +203,125 @@ def charge(cle):
     entre: prend une cle
     sortie: retourne la valeur de la cle
     """
-    import pickle
     with open("data", "rb") as fichier:
         dico = pickle.load(fichier)
-    
+
     return dico[cle]
 
 
-
 def charge_tout():
-    """ 
+    """
     meme propriete que un dico mais non supprimer lors de la fin du programme
     sortie: le dico entier
     """
-    import pickle
     with open("data", "rb") as fichier:
         dico = pickle.load(fichier)
     return dico
+
 
 def reset():
     """
     meme propriete que un dico mais non supprimer lors de la fin du programme
     sortie: rend le dico vide
     """
-    import pickle
     with open("data", "wb") as fichier:
         pickle.dump({}, fichier)
 
 
 #----------------------------------------------------------------------
-#----------------------------Manipulation------------------------------
+#--------------------------Vérification des règles----------------------
 #----------------------------------------------------------------------
+
 def verif_plateau(plateau):
     """
-    Pas de case sans couleur (None)
-    Pas deux chats sur une meme ligne ou colonne
-    Pas deux souris sur une meme ligne ou colonne
+    Vérifie toutes les règles de préparation d'un défi :
+      - toutes les cases ont une couleur ;
+      - le nombre de couleurs utilisées est égal au côté de la grille
+        (nombre de cartes = nombre de couleurs au carré) ;
+      - chaque couleur a un et un seul chat et une et une seule souris ;
+      - pas deux chats (ni deux souris) sur une même ligne ou colonne ;
+      - pas de chat et de souris de même couleur sur deux cases
+        adjacentes, y compris en diagonale.
     entree : le plateau (liste de listes de (type_piece, couleur))
-    sortie : True si le plateau respecte les regles, False sinon
+    sortie : la liste des messages d'erreur (vide si le plateau est valide)
     """
     n = len(plateau)
+    liste_erreurs = []
 
-   # Verification des cases sans couleur
+    # 1. Cases sans couleur
     for li in range(n):
         for col in range(n):
             if plateau[li][col][1] is None:
-                return False
+                liste_erreurs.append(
+                    "Erreur : toutes les cases doivent avoir une couleur")
+                return liste_erreurs   # inutile d'aller plus loin
 
-    for piece in (1, 2):  # 1 = chat, 2 = souris
+    # 2. Nombre de couleurs
+    couleurs_utilisees = []
+    for li in range(n):
+        for col in range(n):
+            couleur = plateau[li][col][1]
+            if couleur not in couleurs_utilisees:
+                couleurs_utilisees.append(couleur)
+
+    if len(couleurs_utilisees) != n:
+        liste_erreurs.append(
+            "Erreur : " + str(len(couleurs_utilisees)) + " couleurs utilisées"
+            + " pour une grille " + str(n) + " x " + str(n)
+            + " (il en faut " + str(n) + ")")
+
+    # 3. Un seul chat et une seule souris par couleur
+    for couleur in couleurs_utilisees:
+        for piece, nom in ((1, "chat"), (2, "souris")):
+            nb = 0
+            for li in range(n):
+                for col in range(n):
+                    if plateau[li][col] == (piece, couleur):
+                        nb += 1
+            if nb != 1:
+                liste_erreurs.append(
+                    "Erreur : la couleur " + couleur + " a " + str(nb) + " "
+                    + nom + ("s" if nb > 1 and piece == 1 else "") + (" (il en faut exactement un)" if piece == 1
+                             else " (il en faut exactement une)"))
+
+    # 4. Deux chats / deux souris sur une même ligne ou colonne
+    for piece, nom in ((1, "chats"), (2, "souris")):
         for i in range(n):
             nb_ligne = sum(1 for col in range(n) if plateau[i][col][0] == piece)
             nb_colonne = sum(1 for li in range(n) if plateau[li][i][0] == piece)
 
-            if nb_ligne > 1 or nb_colonne > 1:
-                return False
+            if nb_ligne > 1:
+                liste_erreurs.append("Erreur : deux " + nom
+                                     + " sur la même ligne (ligne "
+                                     + str(i + 1) + ")")
+            if nb_colonne > 1:
+                liste_erreurs.append("Erreur : deux " + nom
+                                     + " sur la même colonne (colonne "
+                                     + str(i + 1) + ")")
 
-            
+    # 5. Chat et souris de même couleur adjacents
+    for li in range(n):
+        for col in range(n):
+            piece, couleur = plateau[li][col]
+            if piece != 1:
+                continue
+            for dl in (-1, 0, 1):
+                for dc in (-1, 0, 1):
+                    l2, c2 = li + dl, col + dc
+                    if (dl, dc) != (0, 0) and 0 <= l2 < n and 0 <= c2 < n:
+                        if plateau[l2][c2] == (2, couleur):
+                            liste_erreurs.append(
+                                "Erreur : chat et souris " + couleur
+                                + " adjacents en (" + str(li + 1) + ", "
+                                + str(col + 1) + ") et (" + str(l2 + 1)
+                                + ", " + str(c2 + 1) + ")")
+
+    return liste_erreurs
 
 
-    return True
+#----------------------------------------------------------------------
+#----------------------------Géométrie----------------------------------
+#----------------------------------------------------------------------
 
 def case_de(x, y, x0, y0, x1, y1, nombre):
 
@@ -269,69 +356,245 @@ def coins_case(li, col, x0, y0, x1, y1, nombre):
     )
 
 
-def chosir_type_placement(x, y):
+def dans(x, y, rect):
+    """True si le point (x, y) est dans le rectangle rect."""
+    x0, y0, x1, y1 = rect
+    return x0 <= x <= x1 and y0 <= y <= y1
 
-    global type_placement, couleur_placement
 
-    case = case_de(x, y, *zone_plateau_selec, 3)
+def case_colonne(i):
+    """Rectangle de la i-ème case de la colonne fixe (0, 1 ou 2)."""
+    x0, y0, x1, y1 = zone_colonne
+    h = (y1 - y0) / 3
+    return (x0, y0 + i * h, x1, y0 + (i + 1) * h)
 
+
+def cote_grille_couleurs():
+    """3 x 3 jusqu'à 9 couleurs, 4 x 4 au-delà."""
+    return 3 if taille <= 9 else 4
+
+
+#----------------------------------------------------------------------
+#-----------------------Éléments cliquables------------------------------
+#----------------------------------------------------------------------
+# Chaque élément est un tuple (rectangle, commande, selectionne).
+# Un clic sur l'élément exécute la commande texte : toutes les actions
+# de la souris passent donc par execution_commande ("actions primaires").
+
+def elements_selection():
+    """Cases de la colonne fixe et de la grille carrée."""
+    elements = []
+
+    if mode == "editeur":
+        for i, nom in enumerate(("chat", "souris", "gomme")):
+            elements.append((case_colonne(i), "choisir " + nom, outil == nom))
+
+        k = cote_grille_couleurs()
+        for i in range(min(taille, len(COULEURS))):
+            rect = coins_case(i // k, i % k, *zone_grille_selec, k)
+            elements.append((rect, "couleur " + COULEURS[i],
+                             couleur_choisie == COULEURS[i]))
+    else:
+        for i, nom in enumerate(("chat", "souris", "vide")):
+            elements.append((case_colonne(i), "choisir " + nom, annonce == nom))
+
+        for i, nom in enumerate(("gomme", "vert", "gris", "blanc")):
+            rect = coins_case(i // 2, i % 2, *zone_grille_selec, 2)
+            elements.append((rect, "choisir " + nom, outil_jeton == nom))
+
+    return elements
+
+
+def boutons():
+    """Liste des boutons (rectangle, texte, commande) selon le mode."""
+    liste = []
+    x0, x1 = zone_colonne[0], zone_grille_selec[2]
+
+    if mode == "editeur":
+        # Ligne 1 : Valider, Aide, Annuler, Effacer tout
+        textes = [("Valider", "verifier"), ("Aide", "aide"),
+                  ("Annuler", "annuler"), ("Effacer tout", "effacer")]
+        larg = (x1 - x0 - 3 * 10) / 4
+        for i, (texte, cmd) in enumerate(textes):
+            bx = x0 + i * (larg + 10)
+            liste.append(((bx, 460, bx + larg, 510), texte, cmd))
+
+        # Ligne 2 : + / - pour la taille, les vies et les joueurs, puis Jeu
+        reglages = [("nouvelle", taille), ("vies", vies_init),
+                    ("joueurs", nb_joueurs)]
+        for i, (cmd, val) in enumerate(reglages):
+            bx = x0 + i * 125
+            liste.append(((bx, 555, bx + 50, 595), "+",
+                          cmd + " " + str(val + 1)))
+            liste.append(((bx + 55, 555, bx + 105, 595), "-",
+                          cmd + " " + str(val - 1)))
+        liste.append(((x1 - 120, 555, x1, 595), "Jeu ->", "jouer"))
+
+    else:
+        textes = [("<- Éditeur", "editer"), ("Aide", "aide"),
+                  ("Abandon", "abandon")]
+        larg = (x1 - x0 - 2 * 10) / 3
+        for i, (texte, cmd) in enumerate(textes):
+            bx = x0 + i * (larg + 10)
+            liste.append(((bx, 655, bx + larg, 705), texte, cmd))
+
+    return liste
+
+
+def element_sous(x, y):
+    """
+    Renvoie (rectangle, commande) de l'élément sous le point (x, y),
+    ou None. Les cases du plateau ont pour commande None : elle dépend
+    de l'outil ou de l'annonce choisi (voir clic_plateau).
+    """
+    for rect, cmd, _ in elements_selection():
+        if dans(x, y, rect):
+            return rect, cmd
+
+    for rect, _, cmd in boutons():
+        if dans(x, y, rect):
+            return rect, cmd
+
+    case = case_de(x, y, *zone_plateau, taille)
     if case is not None:
+        return coins_case(case[0], case[1], *zone_plateau, taille), None
 
-        li, col = case
-
-        # Colonne 0 : type de pièce
-        if col == 0 and li == 0:
-            type_placement = "Chat"
-
-        elif col == 0 and li == 1:
-            type_placement = "Souris"
-
-        elif col == 0 and li == 2:
-            type_placement = "Vide"
-            couleur_placement = None
-
-        # Colonnes 1 et 2 : les 5 couleurs
-        elif col == 1 and li == 0:
-            couleur_placement = "red"
-
-        elif col == 2 and li == 0:
-            couleur_placement = "blue"
-
-        elif col == 1 and li == 1:
-            couleur_placement = "green"
-
-        elif col == 2 and li == 1:
-            couleur_placement = "yellow"
-
-        elif col == 1 and li == 2:
-            couleur_placement = None
-
-        # Dernière case : pas de couleur
-        elif col == 2 and li == 2:
-            couleur_placement = "magenta"
+    return None
 
 
-def modifie_plateau(plateau, li, col, type_placement):
+def clic_plateau(li, col):
+    """Transforme un clic sur la case (li, col) en commande texte."""
+    l, c = str(li + 1), str(col + 1)
 
-    if type_placement == "Chat":
-        plateau[li][col] = (1, couleur_placement)
+    if mode == "editeur":
+        execution_commande("placer " + l + " " + c)
+    elif outil_jeton is not None:
+        execution_commande("jeton " + l + " " + c + " " + outil_jeton)
+    elif annonce is not None:
+        execution_commande("annoncer " + l + " " + c + " " + annonce)
+    else:
+        message("Choisissez d'abord une annonce", "red")
 
-    elif type_placement == "Souris":
-        plateau[li][col] = (2, couleur_placement)
 
-    elif type_placement == "Vide":
-        plateau[li][col] = (0, couleur_placement)
+#----------------------------------------------------------------------
+#----------------------------Manipulation------------------------------
+#----------------------------------------------------------------------
 
+def message(texte, couleur="black"):
+    """Affiche un message dans la zone de commande."""
+    global commande_retour, commande_retour_couleur
+    commande_retour = texte
+    commande_retour_couleur = couleur
+
+
+def plateau_vide(n):
+    return [[(0, None) for col in range(n)] for li in range(n)]
+
+
+def copie_plateau(p):
+    return [ligne[:] for ligne in p]
+
+
+def lire_case(mots):
+    """
+    Lit "<li> <col>"  dans mots[1] et mots[2].
+    Renvoie (li, col) à partir de 0, ou None si c'est mal
+    """
+    if len(mots) < 3 or not mots[1].isdigit() or not mots[2].isdigit():
+        return None
+    li, col = int(mots[1]) - 1, int(mots[2]) - 1
+    if 0 <= li < taille and 0 <= col < taille:
+        return li, col
+    return None
+
+
+def lire_entier(mots):
+    """Renvoie l'entier mots[1]."""
+    if len(mots) < 2:
+        return None
+    try:
+        return int(mots[1])
+    except ValueError:
+        return None
+
+
+def nombre_trouves(piece):
+    """Nombre de pièces (1 chat, 2 souris) déjà retournées en mode jeu."""
+    return sum(1 for li in range(taille) for col in range(taille)
+               if revele[li][col] and plateau[li][col][0] == piece)
+
+
+def demarre_jeu():
+    """Passe en mode jeu si la grille est valide."""
+    global mode, revele, jetons, erreurs, annonce, outil_jeton, vies
+    global defi_fini
+
+    liste_erreurs = verif_plateau(plateau)
+    if liste_erreurs:
+        affiche_erreurs(liste_erreurs, "Grille non valide, le jeu ne démarre pas")
+        return
+
+    mode = "jeu"
+    revele = [[False] * taille for li in range(taille)]
+    jetons = [[set() for col in range(taille)] for li in range(taille)]
+    erreurs = set()
+    annonce = None
+    outil_jeton = None
+    vies = vies_init
+    defi_fini = False
+
+    # Au début du défi, un chat et une souris sont dévoilés
+    for piece in (1, 2):
+        cases = [(li, col) for li in range(taille) for col in range(taille)
+                 if plateau[li][col][0] == piece]
+        li, col = random.choice(cases)
+        revele[li][col] = True
+
+    message("Défi de Joueur " + str(joueur_defi + 1)
+            + " : un chat et une souris sont dévoilés. À vous !", "green")
+
+
+def fin_defi(gagne):
+    """Termine le défi et met à jour les scores selon les règles."""
+    global defi_fini, revele
+
+    defi_fini = True
+    equipe = [j for j in range(nb_joueurs) if j != joueur_defi]
+
+    if gagne:
+        for j in equipe:
+            scores[j] += vies
+        message("Défi réussi ! Chaque joueur de l'équipe marque "
+                + str(vies) + " point(s).\nCliquez sur <- Éditeur pour "
+                + "le défi suivant.", "green")
+    else:
+        points = vies_init * len(equipe)
+        scores[joueur_defi] += points
+        revele = [[True] * taille for li in range(taille)]
+        message("Défi perdu ! Joueur " + str(joueur_defi + 1) + " marque "
+                + str(points) + " point(s).\nCliquez sur <- Éditeur pour "
+                + "le défi suivant.", "red")
+
+
+def affiche_erreurs(liste_erreurs, titre):
+    """Affiche jusqu'à 3 erreurs dans la zone de commande."""
+    for e in liste_erreurs:
+        print(e)
+    texte = titre + " :\n" + "\n".join(liste_erreurs[:3])
+    if len(liste_erreurs) > 3:
+        texte += "\n... et " + str(len(liste_erreurs) - 3) + " autre(s) (voir la console)"
+    message(texte, "red")
 
 
 def touche_commande(touche):
     """
-    ajoute la touche à la commande, Retour arrière efface, Entrée affiche la commande dans la console puis la vide
+    ajoute la touche à la commande, Retour arrière efface, Entrée exécute
+    la commande puis la vide
     """
     global commande
     if touche == "Return":
-        execution_commande(commande)
         print("commande :", commande)
+        execution_commande(commande)
         commande = ""
     elif touche == "BackSpace":
         commande = commande[:-1]
@@ -341,84 +604,352 @@ def touche_commande(touche):
         commande = commande + touche
 
 
+AIDE_EDITEUR = (
+    "charger <nom> | sauvegarder <nom> | nouvelle [n] | verifier\n"
+    "choisir chat|souris|gomme | couleur <nom> | placer <li> <col>\n"
+    "annuler | effacer | vies <n> | joueurs <n> | jouer | resetall"
+)
+
+AIDE_JEU = (
+    "choisir chat|souris|vide|gomme|vert|gris|blanc\n"
+    "annoncer <li> <col> <chat|souris|vide>\n"
+    "jeton <li> <col> <vert|gris|blanc|gomme> | abandon | editer"
+)
+
 
 def execution_commande(txt):
     """
-    execute la commande 
+    Exécute une commande texte. Tous les clics passent aussi par ici.
     """
+    mots = txt.split()
 
-    global plateau, taille, commande_retour, commande_retour_couleur
-
-    commande = txt.split()
-
-    if not commande:                                  
+    if not mots:
         return
 
-    if commande[0] == "charger":
-        if len(commande) == 1:
-            commande_retour = "Error: veuiller entre un nom pour le plateau a charger"
-            commande_retour_couleur = "red"
+    message("")     # efface le message précédent
+
+    if mots[0] == "aide":
+        message(AIDE_EDITEUR if mode == "editeur" else AIDE_JEU)
+    elif mode == "editeur":
+        commande_editeur(mots)
+    else:
+        commande_jeu(mots)
+
+
+def commande_editeur(mots):
+    """Commandes disponibles en mode éditeur."""
+    global plateau, taille, outil, couleur_choisie, historique
+    global vies_init, nb_joueurs, scores, joueur_defi
+
+    if mots[0] == "charger":
+        if len(mots) == 1:
+            message("Erreur : veuillez entrer un nom pour le plateau à charger", "red")
         else:
             try:
-                plateau = charge(commande[1])
+                plateau = charge(mots[1])
                 taille = len(plateau)
-                commande_retour = "charger :" + commande[1] + " avec succes"
-                commande_retour_couleur = "green"
-            except (FileNotFoundError, KeyError):
-                commande_retour = "Error: plateau introuvable : " + commande[1]
-                commande_retour_couleur = "red"
+                historique = []
+                message("Plateau " + mots[1] + " chargé avec succès", "green")
+            except (FileNotFoundError, KeyError, EOFError):
+                message("Erreur : plateau introuvable : " + mots[1], "red")
 
-
-    elif commande[0] == "sauvegarder":
-        if len(commande) == 1:
-            commande_retour = "Error: veuiller entre un nom pour le plateau"
-            commande_retour_couleur = "red"
+    elif mots[0] == "sauvegarder":
+        if len(mots) == 1:
+            message("Erreur : veuillez entrer un nom pour le plateau", "red")
         else:
-            sauvegarde(commande[1], plateau)
-            commande_retour = "sauvegarder :" + commande[1] + " avec succes"
-            commande_retour_couleur = "green"
+            sauvegarde(mots[1], plateau)
+            message("Plateau " + mots[1] + " sauvegardé avec succès", "green")
 
-    elif commande[0] == "nouvelle":
-        if len(commande) == 1 or not(commande[1].isdigit()) or int(commande[1]) == 0:
-            plateau = [[(0, None) for col in range(taille)] for li in range(taille)]
-            commande_retour = "nouvelle carte de taille : " + str(taille)
+    elif mots[0] == "nouvelle":
+        n = taille if len(mots) == 1 else lire_entier(mots)
+        if n is None or not TAILLE_MIN <= n <= TAILLE_MAX:
+            message("Erreur : la taille doit être comprise entre "
+                    + str(TAILLE_MIN) + " et " + str(TAILLE_MAX), "red")
         else:
-            taille = int(commande[1])
-            plateau = [[(0, None) for col in range(taille)] for li in range(taille)]
-            commande_retour = "nouvelle carte de taille : " + str(taille)
-            commande_retour_couleur = "green"
+            taille = n
+            plateau = plateau_vide(taille)
+            historique = []
+            if couleur_choisie not in COULEURS[:taille]:
+                couleur_choisie = None
+            message("Nouvelle grille vide : " + str(taille) + " couleurs, "
+                    + str(taille) + " x " + str(taille), "green")
 
-    elif commande[0] == "resetall":
+    elif mots[0] == "resetall":
         reset()
         taille = 5
-        plateau = [[(0, None) for col in range(taille)] for li in range(taille)]
-        commande_retour = "le fichier de sauvgarder a ete reinstialise "
-        commande_retour_couleur = "black"
+        plateau = plateau_vide(taille)
+        historique = []
+        message("Le fichier de sauvegarde a été réinitialisé")
 
-    elif commande[0] == "verifier":
-        if verif_plateau(plateau):
-            commande_retour = "plateau valide!"
-            commande_retour_couleur = "green"
+    elif mots[0] == "verifier":
+        liste_erreurs = verif_plateau(plateau)
+        if liste_erreurs:
+            affiche_erreurs(liste_erreurs, "Grille invalide")
         else:
-            commande_retour = "plateau invalide!"
-            commande_retour_couleur = "red"
+            message("Grille valide ! Vous pouvez lancer le jeu.", "green")
 
+    elif mots[0] == "choisir":
+        if len(mots) < 2 or mots[1] not in ("chat", "souris", "gomme"):
+            message("Erreur : choisir chat | souris | gomme", "red")
+        elif outil == mots[1]:
+            outil = None            # un second clic désélectionne
+        else:
+            outil = mots[1]
 
-    elif commande[0] == "aide":
-        commande_retour_couleur = "black"
-        commande_retour = "charger <nom>|sauvegarder <nom>|nouvelle [n]|verifier|aide|resetall"
-        
+    elif mots[0] == "couleur":
+        if len(mots) < 2 or mots[1] not in COULEURS[:taille]:
+            message("Erreur : couleur inconnue pour cette grille", "red")
+        elif couleur_choisie == mots[1]:
+            couleur_choisie = None
+        else:
+            couleur_choisie = mots[1]
 
+    elif mots[0] == "placer":
+        case = lire_case(mots)
+        if case is None:
+            message("Erreur : placer <li> <col> (de 1 à " + str(taille) + ")", "red")
+        elif outil is None and couleur_choisie is None:
+            message("Choisissez un outil ou une couleur", "red")
+        else:
+            li, col = case
+            piece, couleur = plateau[li][col]
+            if outil is not None:
+                piece = {"chat": 1, "souris": 2, "gomme": 0}[outil]
+            if couleur_choisie is not None:
+                couleur = couleur_choisie
+            if (piece, couleur) != plateau[li][col]:
+                historique.append(copie_plateau(plateau))
+                plateau[li][col] = (piece, couleur)
+
+    elif mots[0] == "annuler":
+        if historique:
+            plateau = historique.pop()
+            message("Dernier placement annulé")
+        else:
+            message("Rien à annuler", "red")
+
+    elif mots[0] == "effacer":
+        historique.append(copie_plateau(plateau))
+        plateau = plateau_vide(taille)
+        message("Toutes les cases ont été effacées")
+
+    elif mots[0] == "vies":
+        n = lire_entier(mots)
+        if n is None or not 1 <= n <= 10:
+            message("Erreur : le nombre de vies doit être entre 1 et 10", "red")
+        else:
+            vies_init = n
+            message("Nombre de vies : " + str(n), "green")
+
+    elif mots[0] == "joueurs":
+        n = lire_entier(mots)
+        if n is None or not 2 <= n <= 8:
+            message("Erreur : le nombre de joueurs doit être entre 2 et 8", "red")
+        else:
+            nb_joueurs = n
+            scores = [0] * n
+            joueur_defi = 0
+            message("Nombre de joueurs : " + str(n) + " (scores remis à zéro)", "green")
+
+    elif mots[0] == "jouer":
+        demarre_jeu()
+
+    elif mots[0] in ("annoncer", "jeton", "abandon", "editer"):
+        message("Erreur : commande " + mots[0] + " disponible en mode jeu", "red")
 
     else:
-        commande_retour_couleur = "red"
-        commande_retour = "commande inconnue: " + commande[0]
+        message("Commande inconnue : " + mots[0], "red")
 
+
+def commande_jeu(mots):
+    """Commandes disponibles en mode jeu."""
+    global mode, annonce, outil_jeton, vies, joueur_defi
+
+    if mots[0] == "choisir":
+        if len(mots) < 2:
+            message("Erreur : choisir <annonce ou jeton>", "red")
+        elif mots[1] in PIECES:
+            annonce = None if annonce == mots[1] else mots[1]
+            outil_jeton = None
+        elif mots[1] in JETONS or mots[1] == "gomme":
+            outil_jeton = None if outil_jeton == mots[1] else mots[1]
+            annonce = None
+        else:
+            message("Erreur : " + mots[1] + " n'est ni une annonce ni un jeton", "red")
+
+    elif mots[0] == "annoncer":
+        case = lire_case(mots)
+        if case is None or len(mots) < 4 or mots[3] not in PIECES:
+            message("Erreur : annoncer <li> <col> <chat|souris|vide>", "red")
+        elif defi_fini:
+            message("Le défi est terminé : revenez à l'éditeur")
+        else:
+            li, col = case
+            if revele[li][col]:
+                message("Cette carte est déjà retournée")
+                return
+            revele[li][col] = True
+            jetons[li][col] = set()
+            piece = plateau[li][col][0]
+
+            if piece == PIECES[mots[3]]:
+                message("Bien vu : c'était " + NOMS_PIECES[piece] + " !", "green")
+            else:
+                vies -= 1
+                erreurs.add((li, col))
+                message("Raté : c'était " + NOMS_PIECES[piece] + ". Il reste "
+                        + str(vies) + " vie(s).", "red")
+
+            if nombre_trouves(1) == taille and nombre_trouves(2) == taille:
+                fin_defi(True)
+            elif vies == 0:
+                fin_defi(False)
+
+    elif mots[0] == "jeton":
+        case = lire_case(mots)
+        if case is None or len(mots) < 4 or \
+                (mots[3] not in JETONS and mots[3] != "gomme"):
+            message("Erreur : jeton <li> <col> <vert|gris|blanc|gomme>", "red")
+        else:
+            li, col = case
+            if revele[li][col]:
+                message("On ne pose des jetons que sur des cartes cachées")
+            elif mots[3] == "gomme":
+                jetons[li][col] = set()
+            elif mots[3] in jetons[li][col]:
+                jetons[li][col].discard(mots[3])   # second clic : retire
+            else:
+                jetons[li][col].add(mots[3])
+
+    elif mots[0] == "abandon":
+        if defi_fini:
+            message("Le défi est déjà terminé")
+        else:
+            fin_defi(False)
+
+    elif mots[0] == "editer":
+        mode = "editeur"
+        if defi_fini:
+            joueur_defi = (joueur_defi + 1) % nb_joueurs
+            message("Au tour de Joueur " + str(joueur_defi + 1)
+                    + " de préparer un défi", "green")
+        else:
+            message("Défi interrompu, retour à l'éditeur")
+
+    elif mots[0] in ("charger", "sauvegarder", "nouvelle", "verifier",
+                     "placer", "couleur", "annuler", "effacer", "vies",
+                     "joueurs", "jouer", "resetall"):
+        message("Erreur : commande " + mots[0] + " disponible dans l'éditeur", "red")
+
+    else:
+        message("Commande inconnue : " + mots[0], "red")
 
 
 #----------------------------------------------------------------------
 #----------------------------Dessine tout-------------------------------
 #----------------------------------------------------------------------
+
+def dessine_plateau():
+    """Plateau principal (éditeur : tout visible ; jeu : cartes cachées)."""
+    for li in range(taille):
+        for col in range(taille):
+
+            type_piece, couleur = plateau[li][col]
+            ax, ay, bx, by = coins_case(li, col, *zone_plateau, taille)
+            t = bx - ax
+
+            # Cases sans couleur en blanc pour les distinguer du fond
+            affiche_rectangle(ax, ay, bx, by,
+                              remplissage=couleur if couleur else "white")
+
+            if mode == "editeur" or revele[li][col]:
+                if type_piece in IMAGES:
+                    m = t * 0.08
+                    affiche_image(ax + m, ay + m, bx - m, by - m,
+                                  IMAGES[type_piece])
+                if mode == "jeu" and (li, col) in erreurs:
+                    affiche_rectangle(ax + 3, ay + 3, bx - 3, by - 3,
+                                      couleur="red", epaisseur=4)
+            else:
+                affiche_texte((ax + bx) / 2, (ay + by) / 2, "?",
+                              t * 0.45, ancrage="center")
+                # Jetons dans les coins
+                r = t * 0.1
+                positions = {"vert": (ax + 1.5 * r, ay + 1.5 * r),
+                             "gris": (bx - 1.5 * r, ay + 1.5 * r),
+                             "blanc": (ax + 1.5 * r, by - 1.5 * r)}
+                for nom in ("vert", "gris", "blanc"):
+                    if nom in jetons[li][col]:
+                        x, y = positions[nom]
+                        affiche_cercle(x, y, r, JETONS[nom])
+
+    affiche_grille(*zone_plateau, taille)
+
+
+def dessine_selection():
+    """Colonne fixe et grille carrée."""
+    for rect, cmd, selectionne in elements_selection():
+        nom = cmd.split()[1]
+        x0, y0, x1, y1 = rect
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+
+        if cmd.startswith("couleur"):
+            affiche_rectangle(*rect, remplissage=nom)
+        else:
+            affiche_rectangle(*rect, remplissage="white")
+
+        if nom == "chat":
+            affiche_image(x0 + 8, y0 + 8, x1 - 8, y1 - 8, IMAGES[1])
+        elif nom == "souris":
+            affiche_image(x0 + 8, y0 + 8, x1 - 8, y1 - 8, IMAGES[2])
+        elif nom in ("gomme", "vide"):
+            affiche_texte(cx, cy, nom.capitalize(), 22, ancrage="center")
+        elif nom in JETONS:
+            affiche_cercle(cx, cy, (x1 - x0) * 0.25, JETONS[nom])
+
+        if selectionne:
+            affiche_rectangle(x0 + 3, y0 + 3, x1 - 3, y1 - 3, epaisseur=5)
+
+
+def dessine_boutons():
+    for rect, texte, cmd in boutons():
+        x0, y0, x1, y1 = rect
+        affiche_rectangle(*rect, remplissage="white")
+        affiche_texte((x0 + x1) / 2, (y0 + y1) / 2, texte, 15, ancrage="center")
+
+    if mode == "editeur":
+        x0 = zone_colonne[0]
+        reglages = [("Taille", str(taille) + " x " + str(taille)),
+                    ("Vies", str(vies_init) + " vie(s)"),
+                    ("Joueurs", str(nb_joueurs) + " joueurs")]
+        for i, (titre, valeur) in enumerate(reglages):
+            affiche_texte(x0 + i * 125, 530, titre, 13)
+            affiche_texte(x0 + i * 125, 600, valeur, 13)
+
+
+def dessine_info():
+    """Panneau d'informations du mode jeu."""
+    x0, y0, x1, y1 = zone_info
+    affiche_rectangle(*zone_info, remplissage="white")
+
+    equipe = ", ".join("Joueur " + str(j + 1) for j in range(nb_joueurs)
+                       if j != joueur_defi)
+    coeurs = "♥" * vies + "♡" * (vies_init - vies)
+    texte_scores = "  ".join("J" + str(j + 1) + "=" + str(scores[j])
+                             for j in range(nb_joueurs))
+
+    affiche_texte(x0 + 15, y0 + 15, "Défi proposé par : Joueur "
+                  + str(joueur_defi + 1), 15)
+    affiche_texte(x0 + 15, y0 + 50, "Équipe : " + equipe, 14)
+    affiche_texte(x0 + 15, y0 + 85, "Vies : " + coeurs + "  (" + str(vies)
+                  + " / " + str(vies_init) + ")", 15, "red")
+    affiche_texte(x0 + 15, y0 + 125, "Scores : " + texte_scores, 14)
+
+    affiche_texte(x0 + 300, y0 + 15, "Chats trouvés : "
+                  + str(nombre_trouves(1)) + " / " + str(taille), 14)
+    affiche_texte(x0 + 300, y0 + 50, "Souris trouvées : "
+                  + str(nombre_trouves(2)) + " / " + str(taille), 14)
+
 
 def dessine_tout():
 
@@ -428,141 +959,30 @@ def dessine_tout():
         0, 0,
         fltk.largeur_fenetre(),
         fltk.hauteur_fenetre(),
-        couleur="#D3D3D3",
-        remplissage="#D3D3D3"
+        couleur=COULEUR_FOND,
+        remplissage=COULEUR_FOND
     )
 
-    affiche_grille(*zone_plateau, taille)
-    affiche_grille(*zone_plateau_selec, 3)
+    dessine_plateau()
+    dessine_selection()
+    dessine_boutons()
+    if mode == "jeu":
+        dessine_info()
 
-    images = {
-        1: "images/cat.png",
-        2: "images/mouse.png"
-    }
+    # Zone de commande
+    affiche_rectangle(*zone_commande, remplissage="white")
+    affiche_texte(zone_commande[0] + 15, zone_commande[1] + 10,
+                  "> " + commande, 15)
+    affiche_texte(zone_commande[0] + 15, zone_commande[1] + 38,
+                  commande_retour, 12, commande_retour_couleur)
 
-    #--- Plateau principal
-
-    for li in range(taille):
-        for col in range(taille):
-
-            type_piece, couleur = plateau[li][col]
-
-            ax, ay, bx, by = coins_case(
-                li, col, *zone_plateau, taille
-            )
-
-            # Afficher la couleur de fond, même sans pièce
-            if couleur is not None:
-
-                ax_e, ay_e = vers_ecran(ax, ay)
-                bx_e, by_e = vers_ecran(bx, by)
-
-                fltk.rectangle(
-                    ax_e, ay_e, bx_e, by_e,
-                    remplissage=couleur
-                )
-
-            # Afficher l'image uniquement si une pièce existe
-            if type_piece in images:
-
-                affiche_image(
-                    ax, ay, bx, by,
-                    images[type_piece]
-                )
-
-    #--- Plateau de sélection
-
-    for li in range(3):
-        for col in range(3):
-
-            ax, ay, bx, by = coins_case(
-                li, col, *zone_plateau_selec, 3
-            )
-
-            ax_e, ay_e = vers_ecran(ax, ay)
-            bx_e, by_e = vers_ecran(bx, by)
-
-            # Fond par défaut
-            couleur_fond = "#D3D3D3"
-
-            # Dernière ligne blanche
-            if li == 2 and (col == 1 or col == 0):
-                couleur_fond = "white"
-
-            # Cases de couleur
-            elif col == 1 and li == 0:
-                couleur_fond = "red"
-                
-
-            elif col == 2 and li == 0:
-                couleur_fond = "blue"
-
-            elif col == 1 and li == 1:
-                couleur_fond = "green"
-
-            elif col == 2 and li == 1:
-                couleur_fond = "yellow"
-
-            elif col == 2 and li == 2:
-                couleur_fond = "magenta"
-
-            fltk.rectangle(
-                ax_e, ay_e, bx_e, by_e,
-                remplissage=couleur_fond
-            )
-
-            # Images des pièces
-            if col == 0 and li == 0:
-                affiche_image(
-                    ax, ay, bx, by,
-                    images[1]
-                )
-
-            elif col == 0 and li == 1:
-                affiche_image(
-                    ax, ay, bx, by,
-                    images[2]
-                )
-
-            # Cases vides colorées : troisième colonne
-            elif col == 2 and li == 0:
-                pass
-
-            elif col == 2 and li == 1:
-                pass
-
-    # Texte Vide centré sur la dernière ligne
-    ax, ay, bx, by = coins_case(
-        2, 1, *zone_plateau_selec, 3
-    )
-
-    ax_e, ay_e = vers_ecran(ax, ay)
-    bx_e, by_e = vers_ecran(bx, by)
-
-    fltk.texte(
-        (ax_e + bx_e) / 2,
-        (ay_e + by_e) / 2,
-        "Vide",
-        taille=25,
-        ancrage="center"
-    )
-
-    #zone de commande 
-    x0, y0 = vers_ecran(zone_commande[0], zone_commande[1])
-    x1, y1 = vers_ecran(zone_commande[2], zone_commande[3])
-    fltk.rectangle(x0, y0, x1, y1, couleur="black", remplissage="white")
-    affiche_texte(zone_commande[0] + 20, zone_commande[1] + 20, "> " + commande, 15)
-    
-    affiche_texte(zone_commande[0] + 20, zone_commande[1] + 50, commande_retour, 15,commande_retour_couleur)
-    
-
-
-
-
-
+    # Cadre noir autour de l'élément survolé
+    if survol is not None:
+        affiche_rectangle(*survol, epaisseur=3)
 
     fltk.mise_a_jour()
-    
+
+
 #------------------------------------ ---------------------------------
 #------------------------------Main-------------------------------------
 #----------------------------------------------------------------------
@@ -586,9 +1006,6 @@ if __name__ == "__main__":
             break
 
         elif typeEv == "Redimension":
-            #plateau = [ [(0, "magenta"), (2, "red"), (0, "yellow"), (1, "yellow"), (0, "green")], [(2, "magenta"), (0, "blue"), (0, "yellow"), (0, "blue"), (1, "green")], [(0, "red"), (1, "blue"), (0, "red"), (0, "yellow"), (2, "yellow")], [(1, "magenta"), (0, "blue"), (2, "green"), (0, "magenta"), (0, "green")], [(0, "green"), (0, "red"), (1, "red"), (2, "blue"), (0, "magenta")], ]
-            
-            print(plateau)
             echelle = min(
                 fltk.largeur_fenetre() / LARG,
                 fltk.hauteur_fenetre() / HAUT
@@ -601,50 +1018,27 @@ if __name__ == "__main__":
 
             dessine_tout()
 
+
         elif typeEv == "ClicGauche":
 
-            x, y = vers_virtuel(
-                fltk.abscisse(ev),
-                fltk.ordonnee(ev)
-            )
+            x, y = vers_virtuel(fltk.abscisse(ev), fltk.ordonnee(ev))
+            element = element_sous(x, y)
 
-            # Clic dans le plateau de sélection
+            if element is not None:
+                rect, cmd = element
+                if cmd is not None:
+                    execution_commande(cmd)
+                else:
+                    li, col = case_de(x, y, *zone_plateau, taille)
+                    clic_plateau(li, col)
 
-            case = case_de(
-                x, y,
-                *zone_plateau_selec,
-                3
-            )
+                element = element_sous(x, y)
+                survol = element[0] if element is not None else None
 
-            if case is not None:
-                chosir_type_placement(x, y)
-
-            else:
-
-                # Clic dans le plateau principal
-
-                case = case_de(
-                    x, y,
-                    *zone_plateau,
-                    taille
-                )
-
-                if case is not None:
-
-                    li, col = case
-
-                    modifie_plateau(
-                        plateau,
-                        li,
-                        col,
-                        type_placement
-                    )
             dessine_tout()
 
         elif typeEv == "Touche":
             touche_commande(fltk.touche(ev))
-            
-            
             dessine_tout()
 
     fltk.ferme_fenetre()
