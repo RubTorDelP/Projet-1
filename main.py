@@ -657,7 +657,7 @@ def touche_commande(touche):
 
 
 AIDE_EDITEUR = (
-    "charger <nom> | sauvegarder <nom> | nouvelle [n] | verifier\n"
+    "charger <nom> | sauvegarder <nom> | nouvelle [n]| generer [n]| verifier\n"
     "choisir chat|souris|gomme | couleur <nom> | placer <li> <col>\n"
     "annuler | effacer | vies <n> | joueurs <n> | jouer | resetall"
 )
