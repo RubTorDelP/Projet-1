@@ -22,16 +22,9 @@ TAILLE_MIN = 3
 TAILLE_MAX = 16
 
 # 16 couleurs au maximum (une grille de n x n utilise n couleurs)
-COULEURS = [
-    "red", "blue", "green", "yellow", "magenta", "cyan", "orange", "purple",
-    "pink", "brown", "navy", "gold", "salmon", "turquoise", "chocolate",
-    "OliveDrab"
-]
+COULEURS = ["red", "blue", "green", "yellow", "magenta", "cyan", "orange", "purple", "pink", "brown", "navy", "gold", "salmon", "turquoise", "chocolate", "OliveDrab"]
 
-IMAGES = {
-    1: "images/cat.png",
-    2: "images/mouse.png"
-}
+IMAGES = {1: "images/cat.png", 2: "images/mouse.png"}
 
 # Correspondance entre les mots des commandes et les numéros des pièces
 PIECES = {"vide": 0, "chat": 1, "souris": 2}
@@ -110,20 +103,17 @@ def vers_virtuel(x, y):
 #--------------------------Fonctions de dessin--------------------------
 #----------------------------------------------------------------------
 
-def affiche_rectangle(x0, y0, x1, y1, couleur="black", remplissage="",
-                      epaisseur=1):
+def affiche_rectangle(x0, y0, x1, y1, couleur="black", remplissage="", epaisseur=1):
     """Dessine un rectangle donné en coordonnées virtuelles."""
     ax, ay = vers_ecran(x0, y0)
     bx, by = vers_ecran(x1, y1)
-    fltk.rectangle(ax, ay, bx, by, couleur=couleur, remplissage=remplissage,
-                   epaisseur=max(1, epaisseur * echelle))
+    fltk.rectangle(ax, ay, bx, by, couleur=couleur, remplissage=remplissage, epaisseur=max(1, epaisseur * echelle))
 
 
 def affiche_cercle(x, y, r, remplissage):
     """Dessine un cercle donné en coordonnées virtuelles."""
     xe, ye = vers_ecran(x, y)
-    fltk.cercle(xe, ye, max(1, r * echelle), couleur="black",
-                remplissage=remplissage)
+    fltk.cercle(xe, ye, max(1, r * echelle), couleur="black", remplissage=remplissage)
 
 
 def affiche_image(x0, y0, x1, y1, fichier):
@@ -131,26 +121,14 @@ def affiche_image(x0, y0, x1, y1, fichier):
     ax, ay = vers_ecran(x0, y0)
     bx, by = vers_ecran(x1, y1)
 
-    fltk.image(
-        (ax + bx) / 2,
-        (ay + by) / 2,
-        fichier,
-        largeur=max(1, int(bx - ax)),
-        hauteur=max(1, int(by - ay)),
-        ancrage="center"
-    )
+    fltk.image((ax + bx) / 2, (ay + by) / 2, fichier, largeur=max(1, int(bx - ax)), hauteur=max(1, int(by - ay)), ancrage="center")
 
 
 def affiche_texte(x, y, texte, taille, couleur="black", ancrage="nw"):
 
     xe, ye = vers_ecran(x, y)
 
-    fltk.texte(
-        xe, ye, texte,
-        couleur=couleur,
-        taille=max(1, int(taille * echelle)),
-        ancrage=ancrage
-    )
+    fltk.texte(xe, ye, texte, couleur=couleur, taille=max(1, int(taille * echelle)), ancrage=ancrage)
 
 
 def affiche_grille(x0, y0, x1, y1, nombre, couleur="black"):
@@ -252,8 +230,7 @@ def verif_plateau(plateau):
     for li in range(n):
         for col in range(n):
             if plateau[li][col][1] is None:
-                liste_erreurs.append(
-                    "Erreur : toutes les cases doivent avoir une couleur")
+                liste_erreurs.append("Erreur : toutes les cases doivent avoir une couleur")
                 return liste_erreurs   # inutile d'aller plus loin
 
     # 2. Nombre de couleurs
@@ -265,10 +242,7 @@ def verif_plateau(plateau):
                 couleurs_utilisees.append(couleur)
 
     if len(couleurs_utilisees) != n:
-        liste_erreurs.append(
-            "Erreur : " + str(len(couleurs_utilisees)) + " couleurs utilisées"
-            + " pour une grille " + str(n) + " x " + str(n)
-            + " (il en faut " + str(n) + ")")
+        liste_erreurs.append("Erreur : " + str(len(couleurs_utilisees)) + " couleurs utilisées" + " pour une grille " + str(n) + " x " + str(n) + " (il en faut " + str(n) + ")")
 
     # 3. Un seul chat et une seule souris par couleur
     for couleur in couleurs_utilisees:
@@ -279,10 +253,7 @@ def verif_plateau(plateau):
                     if plateau[li][col] == (piece, couleur):
                         nb += 1
             if nb != 1:
-                liste_erreurs.append(
-                    "Erreur : la couleur " + couleur + " a " + str(nb) + " "
-                    + nom + ("s" if nb > 1 and piece == 1 else "") + (" (il en faut exactement un)" if piece == 1
-                             else " (il en faut exactement une)"))
+                liste_erreurs.append("Erreur : la couleur " + couleur + " a " + str(nb) + " " + nom + ("s" if nb > 1 and piece == 1 else "") + (" (il en faut exactement un)" if piece == 1 else " (il en faut exactement une)"))
 
     # 4. Deux chats / deux souris sur une même ligne ou colonne
     for piece, nom in ((1, "chats"), (2, "souris")):
@@ -291,13 +262,9 @@ def verif_plateau(plateau):
             nb_colonne = sum(1 for li in range(n) if plateau[li][i][0] == piece)
 
             if nb_ligne > 1:
-                liste_erreurs.append("Erreur : deux " + nom
-                                     + " sur la même ligne (ligne "
-                                     + str(i + 1) + ")")
+                liste_erreurs.append("Erreur : deux " + nom + " sur la même ligne (ligne " + str(i + 1) + ")")
             if nb_colonne > 1:
-                liste_erreurs.append("Erreur : deux " + nom
-                                     + " sur la même colonne (colonne "
-                                     + str(i + 1) + ")")
+                liste_erreurs.append("Erreur : deux " + nom + " sur la même colonne (colonne " + str(i + 1) + ")")
 
     # 5. Chat et souris de même couleur adjacents
     for li in range(n):
@@ -310,11 +277,7 @@ def verif_plateau(plateau):
                     l2, c2 = li + dl, col + dc
                     if (dl, dc) != (0, 0) and 0 <= l2 < n and 0 <= c2 < n:
                         if plateau[l2][c2] == (2, couleur):
-                            liste_erreurs.append(
-                                "Erreur : chat et souris " + couleur
-                                + " adjacents en (" + str(li + 1) + ", "
-                                + str(col + 1) + ") et (" + str(l2 + 1)
-                                + ", " + str(c2 + 1) + ")")
+                            liste_erreurs.append("Erreur : chat et souris " + couleur + " adjacents en (" + str(li + 1) + ", " + str(col + 1) + ") et (" + str(l2 + 1) + ", " + str(c2 + 1) + ")")
 
     return liste_erreurs
 
@@ -348,12 +311,7 @@ def coins_case(li, col, x0, y0, x1, y1, nombre):
     gx = x0 + (x1 - x0 - cote) / 2
     gy = y0 + (y1 - y0 - cote) / 2
 
-    return (
-        gx + col * t,
-        gy + li * t,
-        gx + (col + 1) * t,
-        gy + (li + 1) * t
-    )
+    return (gx + col * t, gy + li * t, gx + (col + 1) * t, gy + (li + 1) * t)
 
 
 def dans(x, y, rect):
@@ -392,8 +350,7 @@ def elements_selection():
         k = cote_grille_couleurs()
         for i in range(min(taille, len(COULEURS))):
             rect = coins_case(i // k, i % k, *zone_grille_selec, k)
-            elements.append((rect, "couleur " + COULEURS[i],
-                             couleur_choisie == COULEURS[i]))
+            elements.append((rect, "couleur " + COULEURS[i], couleur_choisie == COULEURS[i]))
     else:
         for i, nom in enumerate(("chat", "souris", "vide")):
             elements.append((case_colonne(i), "choisir " + nom, annonce == nom))
@@ -412,27 +369,22 @@ def boutons():
 
     if mode == "editeur":
         # Ligne 1 : Valider, Aide, Annuler, Effacer tout
-        textes = [("Valider", "verifier"), ("Aide", "aide"),
-                  ("Annuler", "annuler"), ("Effacer tout", "effacer")]
+        textes = [("Valider", "verifier"), ("Aide", "aide"), ("Annuler", "annuler"), ("Effacer tout", "effacer")]
         larg = (x1 - x0 - 3 * 10) / 4
         for i, (texte, cmd) in enumerate(textes):
             bx = x0 + i * (larg + 10)
             liste.append(((bx, 460, bx + larg, 510), texte, cmd))
 
         # Ligne 2 : + / - pour la taille, les vies et les joueurs, puis Jeu
-        reglages = [("nouvelle", taille), ("vies", vies_init),
-                    ("joueurs", nb_joueurs)]
+        reglages = [("nouvelle", taille), ("vies", vies_init), ("joueurs", nb_joueurs)]
         for i, (cmd, val) in enumerate(reglages):
             bx = x0 + i * 125
-            liste.append(((bx, 555, bx + 50, 595), "+",
-                          cmd + " " + str(val + 1)))
-            liste.append(((bx + 55, 555, bx + 105, 595), "-",
-                          cmd + " " + str(val - 1)))
+            liste.append(((bx, 555, bx + 50, 595), "+", cmd + " " + str(val + 1)))
+            liste.append(((bx + 55, 555, bx + 105, 595), "-", cmd + " " + str(val - 1)))
         liste.append(((x1 - 120, 555, x1, 595), "Jeu ->", "jouer"))
 
     else:
-        textes = [("<- Éditeur", "editer"), ("Aide", "aide"),
-                  ("Abandon", "abandon")]
+        textes = [("<- Éditeur", "editer"), ("Aide", "aide"), ("Abandon", "abandon")]
         larg = (x1 - x0 - 2 * 10) / 3
         for i, (texte, cmd) in enumerate(textes):
             bx = x0 + i * (larg + 10)
@@ -513,9 +465,7 @@ def generer(n=5):
     # chat de la ligne i en (i, c[i]) ; souris de la ligne j en (j, s[j])
     # interdit : même couleur et cases qui se touchent
     essais = 0
-    while any(couleur_chat[i] == couleur_souris[j]
-              and abs(i - j) <= 1 and abs(c[i] - s[j]) <= 1
-              for i in range(n) for j in range(n)):
+    while any(couleur_chat[i] == couleur_souris[j] and abs(i - j) <= 1 and abs(c[i] - s[j]) <= 1 for i in range(n) for j in range(n)):
         random.shuffle(couleur_souris)
         essais += 1
         print()
@@ -572,8 +522,7 @@ def lire_entier(mots):
 
 def nombre_trouves(piece):
     """Nombre de pièces (1 chat, 2 souris) déjà retournées en mode jeu."""
-    return sum(1 for li in range(taille) for col in range(taille)
-               if revele[li][col] and plateau[li][col][0] == piece)
+    return sum(1 for li in range(taille) for col in range(taille) if revele[li][col] and plateau[li][col][0] == piece)
 
 
 def demarre_jeu():
@@ -597,13 +546,11 @@ def demarre_jeu():
 
     # Au début du défi, un chat et une souris sont dévoilés
     for piece in (1, 2):
-        cases = [(li, col) for li in range(taille) for col in range(taille)
-                 if plateau[li][col][0] == piece]
+        cases = [(li, col) for li in range(taille) for col in range(taille) if plateau[li][col][0] == piece]
         li, col = random.choice(cases)
         revele[li][col] = True
 
-    message("Défi de Joueur " + str(joueur_defi + 1)
-            + " : un chat et une souris sont dévoilés. À vous !", "green")
+    message("Défi de Joueur " + str(joueur_defi + 1) + " : un chat et une souris sont dévoilés. À vous !", "green")
 
 
 def fin_defi(gagne):
@@ -616,16 +563,12 @@ def fin_defi(gagne):
     if gagne:
         for j in equipe:
             scores[j] += vies
-        message("Défi réussi ! Chaque joueur de l'équipe marque "
-                + str(vies) + " point(s).\nCliquez sur <- Éditeur pour "
-                + "le défi suivant.", "green")
+        message("Défi réussi ! Chaque joueur de l'équipe marque " + str(vies) + " point(s).\nCliquez sur <- Éditeur pour " + "le défi suivant.", "green")
     else:
         points = vies_init * len(equipe)
         scores[joueur_defi] += points
         revele = [[True] * taille for li in range(taille)]
-        message("Défi perdu ! Joueur " + str(joueur_defi + 1) + " marque "
-                + str(points) + " point(s).\nCliquez sur <- Éditeur pour "
-                + "le défi suivant.", "red")
+        message("Défi perdu ! Joueur " + str(joueur_defi + 1) + " marque " + str(points) + " point(s).\nCliquez sur <- Éditeur pour " + "le défi suivant.", "red")
 
 
 def affiche_erreurs(liste_erreurs, titre):
@@ -656,17 +599,9 @@ def touche_commande(touche):
         commande = commande + touche
 
 
-AIDE_EDITEUR = (
-    "charger <nom> | sauvegarder <nom> | nouvelle [n]| generer [n]| verifier\n"
-    "choisir chat|souris|gomme | couleur <nom> | placer <li> <col>\n"
-    "annuler | effacer | vies <n> | joueurs <n> | jouer | resetall"
-)
+AIDE_EDITEUR = ("charger <nom> | sauvegarder <nom> | nouvelle [n]| generer [n]| verifier\n" "choisir chat|souris|gomme | couleur <nom> | placer <li> <col>\n" "annuler | effacer | vies <n> | joueurs <n> | jouer | resetall")
 
-AIDE_JEU = (
-    "choisir chat|souris|vide|gomme|vert|gris|blanc\n"
-    "annoncer <li> <col> <chat|souris|vide>\n"
-    "jeton <li> <col> <vert|gris|blanc|gomme> | abandon | editer"
-)
+AIDE_JEU = ("choisir chat|souris|vide|gomme|vert|gris|blanc\n" "annoncer <li> <col> <chat|souris|vide>\n" "jeton <li> <col> <vert|gris|blanc|gomme> | abandon | editer")
 
 
 def execution_commande(txt):
@@ -715,16 +650,14 @@ def commande_editeur(mots):
     elif mots[0] == "nouvelle":
         n = taille if len(mots) == 1 else lire_entier(mots)
         if n is None or not TAILLE_MIN <= n <= TAILLE_MAX:
-            message("Erreur : la taille doit être comprise entre "
-                    + str(TAILLE_MIN) + " et " + str(TAILLE_MAX), "red")
+            message("Erreur : la taille doit être comprise entre " + str(TAILLE_MIN) + " et " + str(TAILLE_MAX), "red")
         else:
             taille = n
             plateau = plateau_vide(taille)
             historique = []
             if couleur_choisie not in COULEURS[:taille]:
                 couleur_choisie = None
-            message("Nouvelle grille vide : " + str(taille) + " couleurs, "
-                    + str(taille) + " x " + str(taille), "green")
+            message("Nouvelle grille vide : " + str(taille) + " couleurs, " + str(taille) + " x " + str(taille), "green")
 
     elif mots[0] == "resetall":
         reset()
@@ -860,8 +793,7 @@ def commande_jeu(mots):
             else:
                 vies -= 1
                 erreurs.add((li, col))
-                message("Raté : c'était " + NOMS_PIECES[piece] + ". Il reste "
-                        + str(vies) + " vie(s).", "red")
+                message("Raté : c'était " + NOMS_PIECES[piece] + ". Il reste " + str(vies) + " vie(s).", "red")
 
             if nombre_trouves(1) == taille and nombre_trouves(2) == taille:
                 fin_defi(True)
@@ -894,14 +826,11 @@ def commande_jeu(mots):
         mode = "editeur"
         if defi_fini:
             joueur_defi = (joueur_defi + 1) % nb_joueurs
-            message("Au tour de Joueur " + str(joueur_defi + 1)
-                    + " de préparer un défi", "green")
+            message("Au tour de Joueur " + str(joueur_defi + 1) + " de préparer un défi", "green")
         else:
             message("Défi interrompu, retour à l'éditeur")
 
-    elif mots[0] in ("charger", "sauvegarder", "nouvelle", "verifier",
-                     "placer", "couleur", "annuler", "effacer", "vies",
-                     "joueurs", "jouer", "resetall"):
+    elif mots[0] in ("charger", "sauvegarder", "nouvelle", "verifier", "placer", "couleur", "annuler", "effacer", "vies", "joueurs", "jouer", "resetall"):
         message("Erreur : commande " + mots[0] + " disponible dans l'éditeur", "red")
 
     else:
@@ -922,25 +851,19 @@ def dessine_plateau():
             t = bx - ax
 
             # Cases sans couleur en blanc pour les distinguer du fond
-            affiche_rectangle(ax, ay, bx, by,
-                              remplissage=couleur if couleur else "white")
+            affiche_rectangle(ax, ay, bx, by, remplissage=couleur if couleur else "white")
 
             if mode == "editeur" or revele[li][col]:
                 if type_piece in IMAGES:
                     m = t * 0.08
-                    affiche_image(ax + m, ay + m, bx - m, by - m,
-                                  IMAGES[type_piece])
+                    affiche_image(ax + m, ay + m, bx - m, by - m, IMAGES[type_piece])
                 if mode == "jeu" and (li, col) in erreurs:
-                    affiche_rectangle(ax + 3, ay + 3, bx - 3, by - 3,
-                                      couleur="red", epaisseur=4)
+                    affiche_rectangle(ax + 3, ay + 3, bx - 3, by - 3, couleur="red", epaisseur=4)
             else:
-                affiche_texte((ax + bx) / 2, (ay + by) / 2, "?",
-                              t * 0.45, ancrage="center")
+                affiche_texte((ax + bx) / 2, (ay + by) / 2, "?", t * 0.45, ancrage="center")
                 # Jetons dans les coins
                 r = t * 0.1
-                positions = {"vert": (ax + 1.5 * r, ay + 1.5 * r),
-                             "gris": (bx - 1.5 * r, ay + 1.5 * r),
-                             "blanc": (ax + 1.5 * r, by - 1.5 * r)}
+                positions = {"vert": (ax + 1.5 * r, ay + 1.5 * r), "gris": (bx - 1.5 * r, ay + 1.5 * r), "blanc": (ax + 1.5 * r, by - 1.5 * r)}
                 for nom in ("vert", "gris", "blanc"):
                     if nom in jetons[li][col]:
                         x, y = positions[nom]
@@ -982,9 +905,7 @@ def dessine_boutons():
 
     if mode == "editeur":
         x0 = zone_colonne[0]
-        reglages = [("Taille", str(taille) + " x " + str(taille)),
-                    ("Vies", str(vies_init) + " vie(s)"),
-                    ("Joueurs", str(nb_joueurs) + " joueurs")]
+        reglages = [("Taille", str(taille) + " x " + str(taille)), ("Vies", str(vies_init) + " vie(s)"), ("Joueurs", str(nb_joueurs) + " joueurs")]
         for i, (titre, valeur) in enumerate(reglages):
             affiche_texte(x0 + i * 125, 530, titre, 13)
             affiche_texte(x0 + i * 125, 600, valeur, 13)
@@ -995,36 +916,24 @@ def dessine_info():
     x0, y0, x1, y1 = zone_info
     affiche_rectangle(*zone_info, remplissage="white")
 
-    equipe = ", ".join("Joueur " + str(j + 1) for j in range(nb_joueurs)
-                       if j != joueur_defi)
+    equipe = ", ".join("Joueur " + str(j + 1) for j in range(nb_joueurs) if j != joueur_defi)
     coeurs = "♥" * vies + "♡" * (vies_init - vies)
-    texte_scores = "  ".join("J" + str(j + 1) + "=" + str(scores[j])
-                             for j in range(nb_joueurs))
+    texte_scores = "  ".join("J" + str(j + 1) + "=" + str(scores[j]) for j in range(nb_joueurs))
 
-    affiche_texte(x0 + 15, y0 + 15, "Défi proposé par : Joueur "
-                  + str(joueur_defi + 1), 15)
+    affiche_texte(x0 + 15, y0 + 15, "Défi proposé par : Joueur " + str(joueur_defi + 1), 15)
     affiche_texte(x0 + 15, y0 + 50, "Équipe : " + equipe, 14)
-    affiche_texte(x0 + 15, y0 + 85, "Vies : " + coeurs + "  (" + str(vies)
-                  + " / " + str(vies_init) + ")", 15, "red")
+    affiche_texte(x0 + 15, y0 + 85, "Vies : " + coeurs + "  (" + str(vies) + " / " + str(vies_init) + ")", 15, "red")
     affiche_texte(x0 + 15, y0 + 125, "Scores : " + texte_scores, 14)
 
-    affiche_texte(x0 + 300, y0 + 15, "Chats trouvés : "
-                  + str(nombre_trouves(1)) + " / " + str(taille), 14)
-    affiche_texte(x0 + 300, y0 + 50, "Souris trouvées : "
-                  + str(nombre_trouves(2)) + " / " + str(taille), 14)
+    affiche_texte(x0 + 300, y0 + 15, "Chats trouvés : " + str(nombre_trouves(1)) + " / " + str(taille), 14)
+    affiche_texte(x0 + 300, y0 + 50, "Souris trouvées : " + str(nombre_trouves(2)) + " / " + str(taille), 14)
 
 
 def dessine_tout():
 
     fltk.efface_tout()
 
-    fltk.rectangle(
-        0, 0,
-        fltk.largeur_fenetre(),
-        fltk.hauteur_fenetre(),
-        couleur=COULEUR_FOND,
-        remplissage=COULEUR_FOND
-    )
+    fltk.rectangle(0, 0, fltk.largeur_fenetre(), fltk.hauteur_fenetre(), couleur=COULEUR_FOND, remplissage=COULEUR_FOND)
 
     dessine_plateau()
     dessine_selection()
@@ -1034,10 +943,8 @@ def dessine_tout():
 
     # Zone de commande
     affiche_rectangle(*zone_commande, remplissage="white")
-    affiche_texte(zone_commande[0] + 15, zone_commande[1] + 10,
-                  "> " + commande, 15)
-    affiche_texte(zone_commande[0] + 15, zone_commande[1] + 38,
-                  commande_retour, 12, commande_retour_couleur)
+    affiche_texte(zone_commande[0] + 15, zone_commande[1] + 10, "> " + commande, 15)
+    affiche_texte(zone_commande[0] + 15, zone_commande[1] + 38, commande_retour, 12, commande_retour_couleur)
 
     # Cadre noir autour de l'élément survolé
     if survol is not None:
@@ -1052,11 +959,7 @@ def dessine_tout():
 
 if __name__ == "__main__":
 
-    fltk.cree_fenetre(
-        TAILLE_ECRAN[0],
-        TAILLE_ECRAN[1],
-        redimension=True
-    )
+    fltk.cree_fenetre(TAILLE_ECRAN[0], TAILLE_ECRAN[1], redimension=True)
 
     dessine_tout()
 
@@ -1069,15 +972,9 @@ if __name__ == "__main__":
             break
 
         elif typeEv == "Redimension":
-            echelle = min(
-                fltk.largeur_fenetre() / LARG,
-                fltk.hauteur_fenetre() / HAUT
-            )
+            echelle = min(fltk.largeur_fenetre() / LARG, fltk.hauteur_fenetre() / HAUT)
 
-            origine = (
-                (fltk.largeur_fenetre() - LARG * echelle) / 2,
-                (fltk.hauteur_fenetre() - HAUT * echelle) / 2
-            )
+            origine = ((fltk.largeur_fenetre() - LARG * echelle) / 2, (fltk.hauteur_fenetre() - HAUT * echelle) / 2)
 
             dessine_tout()
 
