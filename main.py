@@ -487,6 +487,58 @@ def message(texte, couleur="black"):
     commande_retour_couleur = couleur
 
 
+
+def generer(n=5):
+    sortie = plateau_vide(n)
+    #placement chat:
+    c = list(range(n))
+    random.shuffle(c)
+
+    #placement souris:
+    s = list(range(n))
+    random.shuffle(s)
+    #meme case
+    for i in range(n):
+        if s[i] == c[i]:
+            if i == n-1:
+                s[i], s[0] = s[0], s[i]
+            else:
+                s[i], s[i+1] = s[i+1], s[i]
+
+    #couleur des chats et des souris:
+    couleur_chat = COULEURS[:n]
+    random.shuffle(couleur_chat)
+    couleur_souris = COULEURS[:n]
+    random.shuffle(couleur_souris)
+    # chat de la ligne i en (i, c[i]) ; souris de la ligne j en (j, s[j])
+    # interdit : même couleur et cases qui se touchent
+    essais = 0
+    while any(couleur_chat[i] == couleur_souris[j]
+              and abs(i - j) <= 1 and abs(c[i] - s[j]) <= 1
+              for i in range(n) for j in range(n)):
+        random.shuffle(couleur_souris)
+        essais += 1
+        print()
+        if essais > 100:          # positions impossibles : on recommence tout
+            return generer(n)
+    print(essais)
+    for i in range(n):
+        sortie[i][c[i]] = (1, couleur_chat[i])
+        sortie[i][s[i]] = (2, couleur_souris[i])
+
+    #remplissage des cases vides:
+    reste = []
+    for couleur in COULEURS[:n]:
+        reste += [couleur] * (n - 2)     # chaque couleur a déjà son chat et sa souris
+    random.shuffle(reste)
+    for li in range(n):
+        for col in range(n):
+            if sortie[li][col][1] is None:
+                sortie[li][col] = (0, reste.pop())
+
+    return sortie
+
+
 def plateau_vide(n):
     return [[(0, None) for col in range(n)] for li in range(n)]
 
@@ -753,6 +805,17 @@ def commande_editeur(mots):
 
     elif mots[0] == "jouer":
         demarre_jeu()
+
+    elif mots[0] == "generer":
+        n = lire_entier(mots)
+        if n is None:
+            plateau = generer()
+            taille = 5
+        elif not TAILLE_MIN <= n <= TAILLE_MAX:
+            message("Erreur : la taille de la carte doit être entre 3 et 16", "red")
+        else:
+            plateau = generer(n)
+            taille = n
 
     elif mots[0] in ("annoncer", "jeton", "abandon", "editer"):
         message("Erreur : commande " + mots[0] + " disponible en mode jeu", "red")
