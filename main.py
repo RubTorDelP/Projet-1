@@ -22,7 +22,19 @@ TAILLE_MIN = 3
 TAILLE_MAX = 16
 
 # 16 couleurs au maximum (une grille de n x n utilise n couleurs)
-COULEURS = ["red", "blue", "green", "yellow", "magenta", "cyan", "orange", "purple", "pink", "brown", "navy", "gold", "salmon", "turquoise", "chocolate", "OliveDrab"]
+COULEURS_BASE = ["#FF0000", "#0000FF", "#FFFF00", "#00FF00", "#A020F0", "#FFA500", "#00FFFF", "#FF00FF", "#A52A2A", "#FFC0CB", "#008B8B", "#000080", "#006400", "#F0E68C", "#B03060", "#87CEFA"]
+COULEURS_PROTANOPIE = ["#0072B2", "#E69F00", "#F0E442", "#56B4E9", "#000000", "#CC79A7", "#7A5195", "#332288", "#88CCEE", "#DDCC77", "#AA4499", "#44AA99", "#661100", "#6699CC", "#FFF2AE", "#1B3A4B"]
+COULEURS_DEUTERANOPIE = ["#0072B2", "#E69F00", "#F0E442", "#56B4E9", "#000000", "#D55E00", "#7A5195", "#332288", "#88CCEE", "#DDCC77", "#AA4499", "#CC79A7", "#661100", "#6699CC", "#FFF2AE", "#1B3A4B"]
+COULEURS_TRITANOPIE = ["#E41A1C", "#00A6A6", "#000000", "#FF7F7F", "#7F0000", "#B3E5E5", "#5E3C99", "#E7298A", "#006D6D", "#FDB4D8", "#3B0F4F", "#A6761D", "#4D0026", "#66C2A5", "#F4CAE4", "#2F4F4F"]
+
+
+
+try:
+    with open("data", "rb") as fichier:
+        couleurs = pickle.load(fichier)["__parametres__"]["couleurs"]
+except (FileNotFoundError, EOFError, KeyError, pickle.UnpicklingError):
+    couleurs = COULEURS_PROTANOPIE
+
 
 IMAGES = {1: "images/cat.png", 2: "images/mouse.png"}
 
@@ -58,7 +70,7 @@ mode = "editeur"            # "editeur" ou "jeu"
 
 # --- Éditeur
 outil = None                # None, "chat", "souris" ou "gomme"
-couleur_choisie = None      # None ou une couleur de COULEURS
+couleur_choisie = None      # None ou une couleur de couleurs
 historique = []             # copies du plateau pour le bouton Annuler
 
 # --- Paramètres de partie
@@ -348,9 +360,9 @@ def elements_selection():
             elements.append((case_colonne(i), "choisir " + nom, outil == nom))
 
         k = cote_grille_couleurs()
-        for i in range(min(taille, len(COULEURS))):
+        for i in range(min(taille, len(couleurs))):
             rect = coins_case(i // k, i % k, *zone_grille_selec, k)
-            elements.append((rect, "couleur " + COULEURS[i], couleur_choisie == COULEURS[i]))
+            elements.append((rect, "couleur " + couleurs[i], couleur_choisie == couleurs[i]))
     else:
         for i, nom in enumerate(("chat", "souris", "vide")):
             elements.append((case_colonne(i), "choisir " + nom, annonce == nom))
@@ -458,9 +470,9 @@ def generer(n=5):
                 s[i], s[i+1] = s[i+1], s[i]
 
     #couleur des chats et des souris:
-    couleur_chat = COULEURS[:n]
+    couleur_chat = couleurs[:n]
     random.shuffle(couleur_chat)
-    couleur_souris = COULEURS[:n]
+    couleur_souris = couleurs[:n]
     random.shuffle(couleur_souris)
     # chat de la ligne i en (i, c[i]) ; souris de la ligne j en (j, s[j])
     # interdit : même couleur et cases qui se touchent
@@ -478,7 +490,7 @@ def generer(n=5):
 
     #remplissage des cases vides:
     reste = []
-    for couleur in COULEURS[:n]:
+    for couleur in couleurs[:n]:
         reste += [couleur] * (n - 2)     # chaque couleur a déjà son chat et sa souris
     random.shuffle(reste)
     for li in range(n):
@@ -655,7 +667,7 @@ def commande_editeur(mots):
             taille = n
             plateau = plateau_vide(taille)
             historique = []
-            if couleur_choisie not in COULEURS[:taille]:
+            if couleur_choisie not in couleurs[:taille]:
                 couleur_choisie = None
             message("Nouvelle grille vide : " + str(taille) + " couleurs, " + str(taille) + " x " + str(taille), "green")
 
@@ -682,7 +694,7 @@ def commande_editeur(mots):
             outil = mots[1]
 
     elif mots[0] == "couleur":
-        if len(mots) < 2 or mots[1] not in COULEURS[:taille]:
+        if len(mots) < 2 or mots[1] not in couleurs[:taille]:
             message("Erreur : couleur inconnue pour cette grille", "red")
         elif couleur_choisie == mots[1]:
             couleur_choisie = None
