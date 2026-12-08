@@ -204,10 +204,18 @@ def charge(cle):
 def charge_tout():
     """
     meme propriete que un dico mais non supprimer lors de la fin du programme
-    sortie: le dico entier
+    sortie: le dico entier.
     """
-    with open("data", "rb") as fichier:
-        dico = pickle.load(fichier)
+    try:
+        with open("data", "rb") as fichier:
+            dico = pickle.load(fichier)
+    except FileNotFoundError:
+        # premier lancement : le fichier n'existe pas encore
+        dico = {}
+    except (EOFError, pickle.UnpicklingError):
+        # fichier vide ou corrompu
+        print("Attention : fichier 'data' illisible, on repart d'un dico vide.")
+        dico = {}
     return dico
 
 
