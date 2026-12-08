@@ -5,6 +5,7 @@
 import fltk
 import pickle
 import random
+import time
 
 #----------------------------------------------------------------------
 #------------------------------Constantes-------------------------------
@@ -26,9 +27,6 @@ COULEURS_BASE = ["#FF0000", "#0000FF", "#FFFF00", "#00FF00", "#A020F0", "#FFA500
 COULEURS_PROTANOPIE = ["#0072B2", "#E69F00", "#F0E442", "#56B4E9", "#000000", "#CC79A7", "#7A5195", "#332288", "#88CCEE", "#DDCC77", "#AA4499", "#44AA99", "#661100", "#6699CC", "#FFF2AE", "#1B3A4B"]
 COULEURS_DEUTERANOPIE = ["#0072B2", "#E69F00", "#F0E442", "#56B4E9", "#000000", "#D55E00", "#7A5195", "#332288", "#88CCEE", "#DDCC77", "#AA4499", "#CC79A7", "#661100", "#6699CC", "#FFF2AE", "#1B3A4B"]
 COULEURS_TRITANOPIE = ["#E41A1C", "#00A6A6", "#000000", "#FF7F7F", "#7F0000", "#B3E5E5", "#5E3C99", "#E7298A", "#006D6D", "#FDB4D8", "#3B0F4F", "#A6761D", "#4D0026", "#66C2A5", "#F4CAE4", "#2F4F4F"]
-
-# Nom enregistré dans data -> palette de couleurs
-PALETTES = {"base": COULEURS_BASE, "protanopie": COULEURS_PROTANOPIE, "deuteranopie": COULEURS_DEUTERANOPIE, "tritanopie": COULEURS_TRITANOPIE}
 
 
 
@@ -57,6 +55,7 @@ zone_commande = (980, 720, 1500, 850)
 
 echelle = 1
 origine = (0, 0)
+ecran = (0,0,0,0)
 
 taille = 5
 tailles_jouables = taille * taille     # nombre de cases qui ne sont pas des trous (None)
@@ -76,7 +75,7 @@ historique = []             # copies du plateau pour le bouton Annuler
 vies_init = 3
 nb_joueurs = 2
 joueur_defi = 0             # indice du joueur qui propose le défi
-scores = [0] * nb_joueurs
+scores = [0] * 8
 
 # --- Mode jeu
 revele = []                 # revele[li][col] : True si la carte est retournée
@@ -94,7 +93,9 @@ survol = None               # rectangle (virtuel) survolé par la souris
 commande = ""
 commande_retour = "Tapez aide pour la liste des commandes"
 commande_retour_couleur = "black"
-
+# --- bot
+score_bot = 0
+delai_bot = 1
 
 #----------------------------------------------------------------------
 #-----------------------------Redimensionnement-------------------------
@@ -231,21 +232,137 @@ def reset():
 #----------------------------------------------------------------------
 #--------------------------Connexion et Parametres---------------------
 #----------------------------------------------------------------------
+def deplacer_fenetre(x0, y0, x1, y1):
+    """
+    deplace et redimensionne la fenetre de fltk
+    (x0, y0) : coin haut-gauche, (x1, y1) : coin bas-droit, en pixels
+    """
+    largeur = x1 - x0
+    hauteur = y1 - y0
+    if largeur <= 0 or hauteur <= 0:
+        raise ValueError("x1 doit etre > x0 et y1 > y0")
+    fenetre = getattr(fltk, "__canevas").root
+    fenetre.geometry(f"{largeur}x{hauteur}+{x0}+{y0}")
 
-# Valeurs utilisées quand data ne contient pas encore "__parametres__"
-PARAMETRES_DEFAUT = {
-    "couleurs": "base",             # nom de la palette : base, protanopie, deuteranopie ou tritanopie
-    "ecran": None,                  # (x0, y0, x1, y1) de la fenêtre, None = place choisie par le système
-    "scores": [0] * 8,              # scores des joueurs 1 à 8
-    "score_bot": 0,                 # score du bot
-    "vies": 3,                      # nombre de vies au début d'un défi
-    "nb_joueurs": 2,                # nombre de joueurs
-    "delai_bot": 1.0,               # secondes entre deux actions du bot
-    "plateau": None,                # grille transmise d'un programme à l'autre
-}
+def position_fenetre():
+    """
+    sortie: (x0, y0, x1, y1) la position actuelle de la fenetre de fltk
+    """
+    fenetre = getattr(fltk, "__canevas").root
+    fenetre.update_idletasks()  # met a jour les dimensions reelles
+    x0 = fenetre.winfo_x()
+    y0 = fenetre.winfo_y()
+    x1 = x0 + fenetre.winfo_width()
+    y1 = y0 + fenetre.winfo_height()
+    return (x0, y0, x1, y1)
+
+
+def sauvegarder_parametre_defaut() :
+    defaut = { "couleurs": "base", "ecran": None, "scores": [0] * 8, "score_bot": 0, "vies": 3, "nb_joueurs": 2, "delai_bot": 1.0, "plateau": None}
+    sauvegarde("__parametres__",defaut)
+
+def sauvegarder_parametre():
+    """
+    recupere tous les parametres du jeu, les place dans un dico et les enregistre dans data (cle "__parametres__")
+    """
+    global ecran
+    
+    # nom des couleurs utilisees
+    if couleurs == COULEURS_PROTANOPIE:
+        nom_couleurs = "protanopie"
+    elif couleurs == COULEURS_DEUTERANOPIE:
+        nom_couleurs = "deuteranopie"
+    elif couleurs == COULEURS_TRITANOPIE:
+        nom_couleurs = "tritanopie"
+    else:
+        nom_couleurs = "base"
+
+    # position actuelle de la fenetre, si elle est ouverte
+    try:
+        ecran = position_fenetre()
+    except AttributeError:
+        ecran = None
+    parametre = { "couleurs": nom_couleurs, "ecran": ecran, "scores": scores, "score_bot": score_bot, "vies": vies_init, "nb_joueurs": nb_joueurs, "delai_bot": delai_bot, "plateau": plateau, }
+    
+    sauvegarde("__parametres__", parametre)
 
 
 
+def charger_parametre():
+    """
+    lit les parametres enregistres dans data (cle "__parametres__")
+    et les remet dans les variables du jeu
+    (valeurs par defaut pour ceux qui n'existent pas encore)
+    """
+    global couleurs, ecran, scores, score_bot, vies_init, nb_joueurs, delai_bot, plateau, taille
+
+    try:
+        parametre = charge("__parametres__")
+    except KeyError:
+        print("Erreur : aucun parametre enregistre dans data, valeurs par defaut")
+        parametre = {}
+
+    try:
+        nom_couleurs = parametre["couleurs"]
+    except KeyError:
+        print("Erreur : parametre 'couleurs' absent, valeur par defaut")
+        nom_couleurs = "base"
+
+    try:
+        ecran = parametre["ecran"]
+        if ecran is None or ecran == (0,0,0,0):
+            pass
+        else:
+            deplacer_fenetre(*ecran)
+    except KeyError:
+        print("Erreur : parametre 'ecran' absent, valeur par defaut")
+        ecran = None
+
+    try:
+        scores = parametre["scores"]
+    except KeyError:
+        print("Erreur : parametre 'scores' absent, valeur par defaut")
+        scores = [0] * 8
+
+    try:
+        score_bot = parametre["score_bot"]
+    except KeyError:
+        print("Erreur : parametre 'score_bot' absent, valeur par defaut")
+        score_bot = 0
+
+    try:
+        vies_init = parametre["vies"]
+    except KeyError:
+        print("Erreur : parametre 'vies' absent, valeur par defaut")
+        vies_init = 3
+
+    try:
+        nb_joueurs = parametre["nb_joueurs"]
+    except KeyError:
+        print("Erreur : parametre 'nb_joueurs' absent, valeur par defaut")
+        nb_joueurs = 2
+
+    try:
+        delai_bot = parametre["delai_bot"]
+    except KeyError:
+        print("Erreur : parametre 'delai_bot' absent, valeur par defaut")
+        delai_bot = 1
+
+    try:
+        if parametre["plateau"] is not None:
+            plateau = parametre["plateau"]
+            taille = len(plateau)
+    except KeyError:
+        print("Erreur : parametre 'plateau' absent, plateau inchange")
+
+    if nom_couleurs == "protanopie":
+        couleurs = COULEURS_PROTANOPIE
+    elif nom_couleurs == "deuteranopie":
+        couleurs = COULEURS_DEUTERANOPIE
+    elif nom_couleurs == "tritanopie":
+        couleurs = COULEURS_TRITANOPIE
+    else:
+        couleurs = COULEURS_BASE
 
 #----------------------------------------------------------------------
 #--------------------------Vérification des règles----------------------
@@ -1067,12 +1184,9 @@ def dessine_tout():
 
 if __name__ == "__main__":
 
-    try:
-        couleurs = PALETTES[charge("__parametres__")["couleurs"]]
-    except KeyError:
-        couleurs = COULEURS_BASE
-
     fltk.cree_fenetre(TAILLE_ECRAN[0], TAILLE_ECRAN[1], redimension=True)
+
+    charger_parametre()
 
     dessine_tout()
 
@@ -1082,6 +1196,8 @@ if __name__ == "__main__":
         typeEv = fltk.type_ev(ev)
 
         if typeEv == "Quitte":
+            sauvegarder_parametre_defaut()
+            time.sleep(0.1)
             break
 
         elif typeEv == "Redimension":
