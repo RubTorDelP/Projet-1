@@ -61,9 +61,10 @@ echelle = 1
 origine = (0, 0)
 
 taille = 5
+tailles_jouables = taille * taille     # nombre de cases qui ne sont pas des trous (None)
 
 # Chaque case contient (type_piece, couleur)
-# 0 = vide, 1 = chat, 2 = souris
+# 0 = vide, 1 = chat, 2 = souris ; None = trou (pas de carte)
 plateau = [[(0, None) for col in range(taille)] for li in range(taille)]
 
 mode = "editeur"            # "editeur" ou "jeu"
@@ -360,9 +361,13 @@ def elements_selection():
             elements.append((case_colonne(i), "choisir " + nom, outil == nom))
 
         k = cote_grille_couleurs()
-        for i in range(min(taille, len(couleurs))):
+        nb = min(int(tailles_jouables ** 0.5), len(couleurs))
+        for i in range(nb):
             rect = coins_case(i // k, i % k, *zone_grille_selec, k)
             elements.append((rect, "couleur " + couleurs[i], couleur_choisie == couleurs[i]))
+        # Outil trou dans la première case libre de la grille des couleurs
+        if nb < k * k:
+            elements.append((coins_case(nb // k, nb % k, *zone_grille_selec, k), "choisir trou", outil == "trou"))
     else:
         for i, nom in enumerate(("chat", "souris", "vide")):
             elements.append((case_colonne(i), "choisir " + nom, annonce == nom))
@@ -611,7 +616,7 @@ def touche_commande(touche):
         commande = commande + touche
 
 
-AIDE_EDITEUR = ("charger <nom> | sauvegarder <nom> | nouvelle [n]| generer [n]| verifier\n" "choisir chat|souris|gomme | couleur <nom> | placer <li> <col>\n" "annuler | effacer | vies <n> | joueurs <n> | jouer | resetall")
+AIDE_EDITEUR = ("charger <nom> | sauvegarder <nom> | nouvelle [n]| generer [n]| verifier\n" "choisir chat|souris|gomme|trou | couleur <nom> | placer <li> <col>\n" "annuler | effacer | vies <n> | joueurs <n> | jouer | resetall")
 
 AIDE_JEU = ("choisir chat|souris|vide|gomme|vert|gris|blanc\n" "annoncer <li> <col> <chat|souris|vide>\n" "jeton <li> <col> <vert|gris|blanc|gomme> | abandon | editer")
 
@@ -686,15 +691,15 @@ def commande_editeur(mots):
             message("Grille valide ! Vous pouvez lancer le jeu.", "green")
 
     elif mots[0] == "choisir":
-        if len(mots) < 2 or mots[1] not in ("chat", "souris", "gomme"):
-            message("Erreur : choisir chat | souris | gomme", "red")
+        if len(mots) < 2 or mots[1] not in ("chat", "souris", "gomme", "trou"):
+            message("Erreur : choisir chat | souris | gomme | trou", "red")
         elif outil == mots[1]:
             outil = None            # un second clic désélectionne
         else:
             outil = mots[1]
 
     elif mots[0] == "couleur":
-        if len(mots) < 2 or mots[1] not in couleurs[:taille]:
+        if len(mots) < 2 or mots[1] not in couleurs[:int(tailles_jouables ** 0.5)]:
             message("Erreur : couleur inconnue pour cette grille", "red")
         elif couleur_choisie == mots[1]:
             couleur_choisie = None
@@ -709,10 +714,17 @@ def commande_editeur(mots):
             message("Choisissez un outil ou une couleur", "red")
         else:
             li, col = case
-            piece, couleur = plateau[li][col]
+            piece, couleur = plateau[li][col] or (0, None)
+            if outil == "gomme":
+                piece, couleur = 0, None
+            if outil == "trou":
+                if plateau[li][col] is not None:
+                    historique.append(copie_plateau(plateau))
+                    plateau[li][col] = None
+                return
             if outil is not None:
                 piece = {"chat": 1, "souris": 2, "gomme": 0}[outil]
-            if couleur_choisie is not None:
+            if couleur_choisie is not None and outil != "gomme":
                 couleur = couleur_choisie
             if (piece, couleur) != plateau[li][col]:
                 historique.append(copie_plateau(plateau))
@@ -858,8 +870,11 @@ def dessine_plateau():
     for li in range(taille):
         for col in range(taille):
 
-            type_piece, couleur = plateau[li][col]
             ax, ay, bx, by = coins_case(li, col, *zone_plateau, taille)
+            if plateau[li][col] is None:
+                affiche_rectangle(ax, ay, bx, by, couleur=COULEUR_FOND, remplissage=COULEUR_FOND)
+                continue
+            type_piece, couleur = plateau[li][col]
             t = bx - ax
 
             # Cases sans couleur en blanc pour les distinguer du fond
@@ -893,6 +908,8 @@ def dessine_selection():
 
         if cmd.startswith("couleur"):
             affiche_rectangle(*rect, remplissage=nom)
+        elif nom == "trou":
+            affiche_rectangle(*rect, remplissage=COULEUR_FOND)
         else:
             affiche_rectangle(*rect, remplissage="white")
 
@@ -901,7 +918,7 @@ def dessine_selection():
         elif nom == "souris":
             affiche_image(x0 + 8, y0 + 8, x1 - 8, y1 - 8, IMAGES[2])
         elif nom in ("gomme", "vide"):
-            affiche_texte(cx, cy, nom.capitalize(), 22, ancrage="center")
+            affiche_texte(cx, cy, nom.capitalize(), 19 if nom == "gomme" else 22, ancrage="center")
         elif nom in JETONS:
             affiche_cercle(cx, cy, (x1 - x0) * 0.25, JETONS[nom])
 
@@ -921,6 +938,7 @@ def dessine_boutons():
         for i, (titre, valeur) in enumerate(reglages):
             affiche_texte(x0 + i * 125, 530, titre, 13)
             affiche_texte(x0 + i * 125, 600, valeur, 13)
+        affiche_texte(x0 + 375, 530, "Couleurs : " + str(int(tailles_jouables ** 0.5)), 13)
 
 
 def dessine_info():
@@ -942,6 +960,9 @@ def dessine_info():
 
 
 def dessine_tout():
+    global tailles_jouables
+
+    tailles_jouables = sum(1 for ligne in plateau for case in ligne if case is not None)
 
     fltk.efface_tout()
 
