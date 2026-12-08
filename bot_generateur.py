@@ -99,6 +99,11 @@ commande_retour_couleur = "black"
 # --- bot
 score_bot = 0
 delai_bot = 1
+nb_couleurs = 5             # nombre de couleurs de la grille générée
+extension = 0               # lignes + colonnes en plus, réparties au hasard
+instantane = False          # True : le bot agit sans attendre (delai 0)
+pause_bot = False           # True : le bot est en pause
+prochain_bot = 0
 
 #----------------------------------------------------------------------
 #-----------------------------Redimensionnement-------------------------
@@ -542,19 +547,19 @@ def boutons():
 
     if mode == "editeur":
         # Ligne 1 : Valider, Aide, Annuler, Effacer tout
-        textes = [("Valider", "verifier"), ("Aide", "aide"), ("Annuler", "annuler"), ("Effacer tout", "effacer")]
+        textes = [("Générer", "generation"), ("Aide", "aide"), ("Instantané : " + ("on" if instantane else "off"), "instantane"), ("Pause : " + ("on" if pause_bot else "off"), "pause")]
         larg = (x1 - x0 - 3 * 10) / 4
         for i, (texte, cmd) in enumerate(textes):
             bx = x0 + i * (larg + 10)
             liste.append(((bx, 460, bx + larg, 510), texte, cmd))
 
         # Ligne 2 : + / - pour la taille, les vies et les joueurs, puis Jeu
-        reglages = [("nouvelle", taille), ("vies", vies_init), ("joueurs", nb_joueurs)]
+        reglages = [("couleurs", nb_couleurs), ("vies", vies_init), ("extension", extension)]
         for i, (cmd, val) in enumerate(reglages):
             bx = x0 + i * 125
             liste.append(((bx, 555, bx + 50, 595), "+", cmd + " " + str(val + 1)))
             liste.append(((bx + 55, 555, bx + 105, 595), "-", cmd + " " + str(val - 1)))
-        liste.append(((x1 - 120, 555, x1, 595), "Jeu ->", "jouer"))
+        liste.append(((x1 - 120, 555, x1, 595), "Prêt ?", "jouer"))
 
     else:
         textes = [("<- Éditeur", "editer"), ("Aide", "aide"), ("Abandon", "abandon")]
@@ -604,6 +609,52 @@ def clic_plateau(li, col):
 #----------------------------------------------------------------------
 #----------------------------Manipulation------------------------------
 #----------------------------------------------------------------------
+
+
+
+def plateau_en_commande(plateau):
+    #initialisation 1er partie
+    copy_plateau = plateau[:]
+    couleur_compte = []
+    for ligne in plateau:
+        for case in ligne:
+            if case is not None and case[1] not in couleur_compte:
+                couleur_compte.append(case[1])
+
+    nombre_couleur = len(couleur_compte) 
+    taille = len(plateau)
+    commande = []
+
+    txt = "nouvelle " + str(len(plateau))
+    commande.append(txt)
+
+    #placement de couleur 2e partie
+    for i in range(nombre_couleur):
+        couleur = couleurs[i]
+        commande.append("couleur " + couleur)
+
+
+
+        for x in range(len(plateau)):
+            for y in range(len(plateau[x])):
+                if plateau[x][y] is not None and plateau[x][y][1] == couleur:
+                    commande.append("placer " + str(x + 1) + " " + str(y + 1))
+
+
+
+    #placement des trous 3e partie (a la fin, sinon des couleurs seraient refusees)
+    commande.append("choisir trou")
+    for x in range(len(plateau)):
+        for y in range(len(plateau[x])):
+            if plateau[x][y] is None:
+                commande.append("placer " + str(x + 1) + " " + str(y + 1))
+
+    print(commande)
+    return commande
+
+
+
+
 
 def message(texte, couleur="black"):
     """Affiche un message dans la zone de commande."""
@@ -846,6 +897,7 @@ def commande_editeur(mots):
     """Commandes disponibles en mode éditeur."""
     global plateau, taille, outil, couleur_choisie, historique
     global vies_init, nb_joueurs, scores, joueur_defi
+    global nb_couleurs, extension, instantane, pause_bot, delai_bot,commandes_bot
 
     if mots[0] == "charger":
         if len(mots) == 1:
@@ -952,6 +1004,43 @@ def commande_editeur(mots):
             vies_init = n
             message("Nombre de vies : " + str(n), "green")
 
+    elif mots[0] == "couleurs":
+        n = lire_entier(mots)
+        if n is None or not TAILLE_MIN <= n <= TAILLE_MAX:
+            message("Erreur : le nombre de couleurs doit être entre 3 et 16", "red")
+        else:
+            nb_couleurs = n
+            extension = min(extension, nb_couleurs, TAILLE_MAX - nb_couleurs)
+            message("Nombre de couleurs : " + str(n), "green")
+
+    elif mots[0] == "extension":
+        n = lire_entier(mots)
+        if n is None or not 0 <= n <= nb_couleurs or nb_couleurs + n > TAILLE_MAX:
+            message("Erreur : l'extension doit être entre 0 et " + str(min(nb_couleurs, TAILLE_MAX - nb_couleurs)), "red")
+        else:
+            extension = n
+            message("Extension : +" + str(n), "green")
+
+    elif mots[0] == "generation":
+
+        # l'extension est répartie au hasard entre colonnes et lignes
+        extension_x = random.randint(0, extension)
+        extension_y = extension - extension_x
+        plateau_a_genere = generer(nb_couleurs, extension_x, extension_y)
+        #taille = len(plateau_a_genere)                    
+        historique = []
+        commandes_bot = plateau_en_commande(plateau_a_genere)
+        message("Grille générée : " + str(nb_couleurs) + " couleurs, +" + str(extension_x) + " colonne(s), +" + str(extension_y) + " ligne(s)", "green")
+
+    elif mots[0] == "instantane":
+        instantane = not instantane
+        delai_bot = 0 if instantane else 1
+        message("Instantané : " + ("on" if instantane else "off"), "green")
+
+    elif mots[0] == "pause":
+        pause_bot = not pause_bot
+        message("Pause : " + ("on" if pause_bot else "off"), "green")
+
     elif mots[0] == "joueurs":
         n = lire_entier(mots)
         if n is None or not 2 <= n <= 8:
@@ -1057,7 +1146,7 @@ def commande_jeu(mots):
         else:
             message("Défi interrompu, retour à l'éditeur")
 
-    elif mots[0] in ("charger", "sauvegarder", "nouvelle", "verifier", "placer", "couleur", "annuler", "effacer", "vies", "joueurs", "jouer", "resetall"):
+    elif mots[0] in ("charger", "sauvegarder", "nouvelle", "verifier", "placer", "couleur", "annuler", "effacer", "vies", "joueurs", "jouer", "resetall", "couleurs", "extension", "instantane", "pause", "generation"):
         message("Erreur : commande " + mots[0] + " disponible dans l'éditeur", "red")
 
     else:
@@ -1137,7 +1226,7 @@ def dessine_boutons():
 
     if mode == "editeur":
         x0 = zone_colonne[0]
-        reglages = [("Taille", str(taille) + " x " + str(taille)), ("Vies", str(vies_init) + " vie(s)"), ("Joueurs", str(nb_joueurs) + " joueurs")]
+        reglages = [("Couleurs", str(nb_couleurs) + " couleurs"), ("Vies", str(vies_init) + " vie(s)"), ("Extension", "+" + str(extension))]
         for i, (titre, valeur) in enumerate(reglages):
             affiche_texte(x0 + i * 125, 530, titre, 13)
             affiche_texte(x0 + i * 125, 600, valeur, 13)
@@ -1199,32 +1288,28 @@ if __name__ == "__main__":
 
     charger_parametre()
 
+    commandes_bot = []
+    prochain_coup = time.time()  # heure de la dernière action du bot
+
     dessine_tout()
 
     while True:
 
-        ev = fltk.attend_ev()
+        ev = fltk.donne_ev()            # ne bloque pas : None s'il ne se passe rien
         typeEv = fltk.type_ev(ev)
 
         if typeEv == "Quitte":
             sauvegarder_parametre_defaut()
-            #sauvegarder_parametre()
-            #time.sleep(0.01)
-            #lancer("main2.py")
-            
-            
+            time.sleep(0.25)
             break
 
         elif typeEv == "Redimension":
             echelle = min(fltk.largeur_fenetre() / LARG, fltk.hauteur_fenetre() / HAUT)
-
             origine = ((fltk.largeur_fenetre() - LARG * echelle) / 2, (fltk.hauteur_fenetre() - HAUT * echelle) / 2)
-
+            
             dessine_tout()
 
-
         elif typeEv == "ClicGauche":
-
             x, y = vers_virtuel(fltk.abscisse(ev), fltk.ordonnee(ev))
             element = element_sous(x, y)
 
@@ -1245,4 +1330,12 @@ if __name__ == "__main__":
             touche_commande(fltk.touche(ev))
             dessine_tout()
 
-    fltk.ferme_fenetre()
+        # Horloge du bot : une action toutes les delai_bot secondes
+        elif commandes_bot and not pause_bot and time.time() - prochain_coup >= 0:
+            execution_commande(commandes_bot.pop(0))
+            prochain_coup = time.time() + delai_bot
+            
+            dessine_tout()
+        
+        fltk.mise_a_jour()              # à chaque tour : récupère les clics, touches, etc.
+        time.sleep(0.02)                # environ 50 tours par seconde
