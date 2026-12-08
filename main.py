@@ -457,8 +457,12 @@ def message(texte, couleur="black"):
 
 
 
-def generer(n=5):
-    sortie = plateau_vide(n)
+def generer(taille_noyau=5, extension_x=1, extension_y=1):
+    """
+    Génère une grille valide : un noyau de taille_noyau x taille_noyau, agrandi
+    de extension_x colonnes et extension_y lignes, complété par des trous (None).
+    """
+    n = taille_noyau
     #placement chat:
     c = list(range(n))
     random.shuffle(c)
@@ -487,21 +491,63 @@ def generer(n=5):
         essais += 1
         print()
         if essais > 100:          # positions impossibles : on recommence tout
-            return generer(n)
-    print(essais)
+            return generer(taille_noyau, extension_x, extension_y)
+    
+    # animaux du noyau : [ligne, colonne, piece, couleur]
+    animaux = []
     for i in range(n):
-        sortie[i][c[i]] = (1, couleur_chat[i])
-        sortie[i][s[i]] = (2, couleur_souris[i])
+        animaux.append([i, c[i], 1, couleur_chat[i]])
+        animaux.append([i, s[i], 2, couleur_souris[i]])
 
-    #remplissage des cases vides:
+    #extension des colonnes :
+    largeur, hauteur = n, n
+    for _ in range(extension_x):
+        j = random.randrange(largeur)         # colonne dupliquée
+        for a in animaux:
+            if a[1] > j:
+                a[1] += 1                     # les colonnes à droite se décalent
+            elif a[1] == j and random.random() < 0.5:
+                a[1] += 1                     # 1 chance sur 2 de passer dans la copie
+        largeur += 1
+
+    #extension des lignes :
+    for _ in range(extension_y):
+        i = random.randrange(hauteur)         # ligne dupliquée
+        for a in animaux:
+            if a[0] > i:
+                a[0] += 1
+            elif a[0] == i and random.random() < 0.5:
+                a[0] += 1
+        hauteur += 1
+    # fin de la partie extension des animaux
+
+    sortie = [[None] * largeur for li in range(hauteur)]
+    for li, col, piece, couleur in animaux:
+        sortie[li][col] = (piece, couleur)
+
+    #remplissage des cases vides : m cartes de couleur parmi les cases libres
+    libres = [(li, col) for li in range(hauteur) for col in range(largeur) if sortie[li][col] is None]
+    m = n * n - 2 * n
+    choix = [0] * len(libres)
+    for k in range(m):
+        choix[k] = 1
+    random.shuffle(choix)
+
     reste = []
     for couleur in couleurs[:n]:
         reste += [couleur] * (n - 2)     # chaque couleur a déjà son chat et sa souris
     random.shuffle(reste)
-    for li in range(n):
-        for col in range(n):
-            if sortie[li][col][1] is None:
-                sortie[li][col] = (0, reste.pop())
+
+    for (li, col), carte in zip(libres, choix):
+        if carte == 1:
+            sortie[li][col] = (0, reste.pop())
+
+    #mise au carré avec des None
+    cote = max(largeur, hauteur)
+    for ligne in sortie:
+        ligne += [None] * (cote - largeur)
+    while len(sortie) < cote:
+        sortie.append([None] * cote)
 
     return sortie
 
@@ -764,15 +810,16 @@ def commande_editeur(mots):
         demarre_jeu()
 
     elif mots[0] == "generer":
-        n = lire_entier(mots)
-        if n is None:
-            plateau = generer()
-            taille = 5
-        elif not TAILLE_MIN <= n <= TAILLE_MAX:
-            message("Erreur : la taille de la carte doit être entre 3 et 16", "red")
+        # generer [n] [extension_x] [extension_y]
+        valeurs = [5, 0, 0]
+        for k in range(1, min(len(mots), 4)):
+            valeurs[k - 1] = int(mots[k]) if mots[k].isdigit() else -1
+        n, ex, ey = valeurs
+        if not TAILLE_MIN <= n <= TAILLE_MAX or ex < 0 or ey < 0 or max(n + ex, n + ey) > TAILLE_MAX:
+            message("Erreur : generer [n] [extension_x] [extension_y], n entre 3 et 16, grille de 16 maximum", "red")
         else:
-            plateau = generer(n)
-            taille = n
+            plateau = generer(n, ex, ey)
+            taille = len(plateau)
 
     elif mots[0] in ("annoncer", "jeton", "abandon", "editer"):
         message("Erreur : commande " + mots[0] + " disponible en mode jeu", "red")
