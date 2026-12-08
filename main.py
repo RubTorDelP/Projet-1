@@ -27,13 +27,11 @@ COULEURS_PROTANOPIE = ["#0072B2", "#E69F00", "#F0E442", "#56B4E9", "#000000", "#
 COULEURS_DEUTERANOPIE = ["#0072B2", "#E69F00", "#F0E442", "#56B4E9", "#000000", "#D55E00", "#7A5195", "#332288", "#88CCEE", "#DDCC77", "#AA4499", "#CC79A7", "#661100", "#6699CC", "#FFF2AE", "#1B3A4B"]
 COULEURS_TRITANOPIE = ["#E41A1C", "#00A6A6", "#000000", "#FF7F7F", "#7F0000", "#B3E5E5", "#5E3C99", "#E7298A", "#006D6D", "#FDB4D8", "#3B0F4F", "#A6761D", "#4D0026", "#66C2A5", "#F4CAE4", "#2F4F4F"]
 
+# Nom enregistré dans data -> palette de couleurs
+PALETTES = {"base": COULEURS_BASE, "protanopie": COULEURS_PROTANOPIE, "deuteranopie": COULEURS_DEUTERANOPIE, "tritanopie": COULEURS_TRITANOPIE}
 
 
-try:
-    with open("data", "rb") as fichier:
-        couleurs = pickle.load(fichier)["__parametres__"]["couleurs"]
-except (FileNotFoundError, EOFError, KeyError, pickle.UnpicklingError):
-    couleurs = COULEURS_PROTANOPIE
+
 
 
 IMAGES = {1: "images/cat.png", 2: "images/mouse.png"}
@@ -192,10 +190,13 @@ def charge(cle):
     """
     meme propriete que un dico mais non supprimer lors de la fin du programme
     entre: prend une cle
-    sortie: retourne la valeur de la cle
+    sortie: retourne la valeur de la cle (KeyError si elle n'existe pas)
     """
-    with open("data", "rb") as fichier:
-        dico = pickle.load(fichier)
+    try:
+        with open("data", "rb") as fichier:
+            dico = pickle.load(fichier)
+    except (FileNotFoundError, EOFError, pickle.UnpicklingError):
+        dico = {}
 
     return dico[cle]
 
@@ -217,6 +218,25 @@ def reset():
     """
     with open("data", "wb") as fichier:
         pickle.dump({}, fichier)
+
+
+#----------------------------------------------------------------------
+#--------------------------Connexion et Parametres---------------------
+#----------------------------------------------------------------------
+
+# Valeurs utilisées quand data ne contient pas encore "__parametres__"
+PARAMETRES_DEFAUT = {
+    "couleurs": "base",             # nom de la palette : base, protanopie, deuteranopie ou tritanopie
+    "ecran": None,                  # (x0, y0, x1, y1) de la fenêtre, None = place choisie par le système
+    "scores": [0] * 8,              # scores des joueurs 1 à 8
+    "score_bot": 0,                 # score du bot
+    "vies": 3,                      # nombre de vies au début d'un défi
+    "nb_joueurs": 2,                # nombre de joueurs
+    "delai_bot": 1.0,               # secondes entre deux actions du bot
+    "plateau": None,                # grille transmise d'un programme à l'autre
+}
+
+
 
 
 #----------------------------------------------------------------------
@@ -1038,6 +1058,11 @@ def dessine_tout():
 #----------------------------------------------------------------------
 
 if __name__ == "__main__":
+
+    try:
+        couleurs = PALETTES[charge("__parametres__")["couleurs"]]
+    except KeyError:
+        couleurs = COULEURS_BASE
 
     fltk.cree_fenetre(TAILLE_ECRAN[0], TAILLE_ECRAN[1], redimension=True)
 
