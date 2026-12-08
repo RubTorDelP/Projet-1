@@ -6,6 +6,9 @@ import fltk
 import pickle
 import random
 import time
+import subprocess
+import sys
+import os
 
 #----------------------------------------------------------------------
 #------------------------------Constantes-------------------------------
@@ -363,6 +366,14 @@ def charger_parametre():
         couleurs = COULEURS_TRITANOPIE
     else:
         couleurs = COULEURS_BASE
+
+def lancer(fichier):
+    """
+    lance le programme fichier (ex : "editeur.py") qui est dans le meme dossier
+    """
+    chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), fichier)
+    subprocess.Popen([sys.executable, chemin])
+
 
 #----------------------------------------------------------------------
 #--------------------------Vérification des règles----------------------
@@ -1197,7 +1208,11 @@ if __name__ == "__main__":
 
         if typeEv == "Quitte":
             sauvegarder_parametre_defaut()
-            time.sleep(0.1)
+            #sauvegarder_parametre()
+            #time.sleep(0.01)
+            #lancer("main2.py")
+            
+            time.sleep(0.25)
             break
 
         elif typeEv == "Redimension":
