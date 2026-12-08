@@ -1212,7 +1212,7 @@ if __name__ == "__main__":
             #time.sleep(0.01)
             #lancer("main2.py")
             
-            time.sleep(0.25)
+            
             break
 
         elif typeEv == "Redimension":
