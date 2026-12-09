@@ -796,7 +796,7 @@ def lire_entier(mots):
 
 def nombre_trouves(piece):
     """Nombre de pièces (1 chat, 2 souris) déjà retournées en mode jeu."""
-    return sum(1 for li in range(taille) for col in range(taille) if revele[li][col] and plateau[li][col][0] == piece)
+    return sum(1 for li in range(taille) for col in range(taille) if revele[li][col] and plateau[li][col] is not None and plateau[li][col][0] == piece)
 
 
 def demarre_jeu():
@@ -811,6 +811,11 @@ def demarre_jeu():
 
     mode = "jeu"
     revele = [[False] * taille for li in range(taille)]
+    # trous et cases blanches : rien à deviner, déjà retournés
+    for li in range(taille):
+        for col in range(taille):
+            if plateau[li][col] is None or plateau[li][col] == (0, None):
+                revele[li][col] = True
     jetons = [[set() for col in range(taille)] for li in range(taille)]
     erreurs = set()
     annonce = None
@@ -824,11 +829,7 @@ def demarre_jeu():
         li, col = random.choice(cases)
         revele[li][col] = True
     
-    """for li in range(taille):
-        for col in range(taille):
-            if plateau[li][col][] ==  :
 
-                revele[li][col] = True"""
 
     message("Défi de Joueur " + str(joueur_defi + 1) + " : un chat et une souris sont dévoilés. À vous !", "green")
 
@@ -1187,14 +1188,8 @@ def dessine_plateau():
         for col in range(taille):
 
             ax, ay, bx, by = coins_case(li, col, *zone_plateau, taille)
-            if plateau[li][col] is None :
-                affiche_rectangle(ax, ay, bx, by, couleur=COULEUR_FOND, remplissage=COULEUR_FOND)
-                continue
-
-            if plateau[li][col] is None :
-                affiche_rectangle(ax, ay, bx, by, couleur="#FFFFFF", remplissage="#FFFFFF")
-                continue
-
+            if plateau[li][col] is None:
+                continue            # les trous sont dessinés à la fin, par-dessus la grille
             type_piece, couleur = plateau[li][col]
             t = bx - ax
 
@@ -1218,6 +1213,13 @@ def dessine_plateau():
                         affiche_cercle(x, y, r, JETONS[nom])
 
     affiche_grille(*zone_plateau, taille)
+
+    # Trous dessinés en dernier pour cacher les traits de la grille
+    for li in range(taille):
+        for col in range(taille):
+            if plateau[li][col] is None:
+                ax, ay, bx, by = coins_case(li, col, *zone_plateau, taille)
+                affiche_rectangle(ax, ay, bx, by, couleur=COULEUR_FOND, remplissage=COULEUR_FOND, epaisseur=4)
 
 
 def dessine_selection():
