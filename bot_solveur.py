@@ -755,7 +755,7 @@ def nombre_trouves(piece):
 def demarre_jeu():
     """Passe en mode jeu si la grille est valide."""
     global mode, revele, jetons, erreurs, annonce, outil_jeton, vies
-    global defi_fini
+    global defi_fini, commandes_bot
 
     liste_erreurs = verif_plateau(plateau)
     if liste_erreurs:
@@ -775,6 +775,7 @@ def demarre_jeu():
     outil_jeton = None
     vies = vies_init
     defi_fini = False
+    commandes_bot = []
 
     # Au début du défi, un chat et une souris sont dévoilés
     for piece in (1, 2):
@@ -787,14 +788,124 @@ def demarre_jeu():
 
 def coup_bot():
     """
-    Choisit le prochain coup du bot et renvoie la commande texte,
-    par exemple "annoncer 2 3 vide".
-    Pour l'instant : une carte cachée au hasard, annoncée "vide".
-    C'est ici qu'on mettra les règles du solveur.
+    Choisit les prochains coups du bot avec nos règles et renvoie la liste
+    des commandes, par exemple ["annoncer 2 3 vide", "annoncer 4 1 chat"].
+    Le bot ne regarde que les couleurs des cartes cachées et les cartes retournées.
+      1. Règles sûres : on renvoie tous les coups sûrs trouvés.
+      2. Sinon, règles de chance : un seul coup.
     """
-    cachees = [(li, col) for li in range(taille) for col in range(taille) if not revele[li][col]]
-    li, col = random.choice(cachees)
-    return "annoncer " + str(li + 1) + " " + str(col + 1) + " vide"
+    # Couleurs du plateau
+    couleurs_plateau = []
+    for li in range(taille):
+        for col in range(taille):
+            if plateau[li][col] is not None and plateau[li][col][1] is not None and plateau[li][col][1] not in couleurs_plateau:
+                couleurs_plateau.append(plateau[li][col][1])
+
+    # Pour chaque couleur : ses cases cachées et ses animaux trouvés (1 chat, 2 souris)
+    cachees = {}
+    trouves = {}
+    for couleur in couleurs_plateau:
+        cachees[couleur] = []
+        trouves[couleur] = []
+    for li in range(taille):
+        for col in range(taille):
+            if plateau[li][col] is None or plateau[li][col][1] is None:
+                continue
+            couleur = plateau[li][col][1]
+            if not revele[li][col]:
+                cachees[couleur].append((li, col))
+            elif plateau[li][col][0] != 0:
+                trouves[couleur].append(plateau[li][col][0])
+
+    # Règle 4 : croix "non chat" (vert) / "non souris" (gris) autour des animaux trouvés
+    non_chat = set()
+    non_souris = set()
+    non = [None, non_chat, non_souris]          # non[1] = non chat, non[2] = non souris
+    for li in range(taille):
+        for col in range(taille):
+            if not revele[li][col] or plateau[li][col] is None or plateau[li][col][0] == 0:
+                continue
+            piece, couleur = plateau[li][col]
+            autre = 3 - piece                   # chat (1) <-> souris (2)
+            for c in couleurs_plateau:
+                for (l2, c2) in cachees[c]:
+                    # même ligne, même colonne ou même couleur : pas le même animal
+                    if l2 == li or c2 == col or c == couleur:
+                        non[piece].add((l2, c2))
+                    # Règle 1 : à côté d'un animal de sa couleur, pas l'autre animal
+                    if c == couleur and abs(l2 - li) <= 1 and abs(c2 - col) <= 1:
+                        non[autre].add((l2, c2))
+
+    # On pose les marqueurs qui manquent : vert = non chat, gris = non souris
+    marqueurs = []
+    for (li, col) in sorted(non_chat):
+        if "vert" not in jetons[li][col]:
+            marqueurs.append("jeton " + str(li + 1) + " " + str(col + 1) + " vert")
+    for (li, col) in sorted(non_souris):
+        if "gris" not in jetons[li][col]:
+            marqueurs.append("jeton " + str(li + 1) + " " + str(col + 1) + " gris")
+    if marqueurs != []:
+        return marqueurs
+
+    # Le bot lit ses marqueurs sur le plateau
+    non_chat = set((li, col) for li in range(taille) for col in range(taille) if "vert" in jetons[li][col])
+    non_souris = set((li, col) for li in range(taille) for col in range(taille) if "gris" in jetons[li][col])
+    non = [None, non_chat, non_souris]
+
+    # 1. Règles sûres
+    coups = []
+    for couleur in couleurs_plateau:
+        manquants = [p for p in (1, 2) if p not in trouves[couleur]]
+
+        # Règles 1, 3 et 5 : ni chat ni souris -> vide
+        for (li, col) in cachees[couleur]:
+            if (li, col) in non_chat and (li, col) in non_souris:
+                coups.append("annoncer " + str(li + 1) + " " + str(col + 1) + " vide")
+
+        # Règles 2 et 7 : une seule case possible pour un animal -> il est là
+        for p in manquants:
+            possibles = [case for case in cachees[couleur] if case not in non[p]]
+            if len(possibles) == 1:
+                li, col = possibles[0]
+                coups.append("annoncer " + str(li + 1) + " " + str(col + 1) + " " + ("chat" if p == 1 else "souris"))
+
+        # Règle 6 : autant de cases cachées que d'animaux manquants -> "non chat" = souris
+        if len(cachees[couleur]) == len(manquants) == 2:
+            for (li, col) in cachees[couleur]:
+                if (li, col) in non_chat:
+                    coups.append("annoncer " + str(li + 1) + " " + str(col + 1) + " souris")
+                elif (li, col) in non_souris:
+                    coups.append("annoncer " + str(li + 1) + " " + str(col + 1) + " chat")
+
+    # on enlève les doublons
+    sans_doublons = []
+    for coup in coups:
+        if coup not in sans_doublons:
+            sans_doublons.append(coup)
+    if sans_doublons != []:
+        return sans_doublons
+
+    # 2. Règles de chance : on attaque la couleur la moins cachée qui a un animal manquant
+    meilleure = None
+    for couleur in couleurs_plateau:
+        if len(trouves[couleur]) < 2 and cachees[couleur] != []:
+            if meilleure is None or len(cachees[couleur]) < len(cachees[meilleure]):
+                meilleure = couleur
+    if meilleure is None:
+        return []
+
+    manquants = [p for p in (1, 2) if p not in trouves[meilleure]]
+    if len(cachees[meilleure]) > len(manquants):
+        # il reste des vides : on annonce vide, de préférence sur une case avec un "non"
+        for (li, col) in cachees[meilleure]:
+            if (li, col) in non_chat or (li, col) in non_souris:
+                return ["annoncer " + str(li + 1) + " " + str(col + 1) + " vide"]
+        li, col = cachees[meilleure][0]
+        return ["annoncer " + str(li + 1) + " " + str(col + 1) + " vide"]
+
+    # que des animaux cachés (chat ou souris) : on choisit chat
+    li, col = cachees[meilleure][0]
+    return ["annoncer " + str(li + 1) + " " + str(col + 1) + " chat"]
 
 
 def fin_defi(gagne):
@@ -1246,7 +1357,7 @@ if __name__ == "__main__":
 
     charger_parametre()
 
-    dernier_coup = time.time()  # heure du dernier coup du bot
+    prochain_coup = time.time()  # heure de la dernière action du bot
 
     dessine_tout()
 
@@ -1288,12 +1399,14 @@ if __name__ == "__main__":
             touche_commande(fltk.touche(ev))
             dessine_tout()
 
-        # Horloge du bot : un coup toutes les delai_bot secondes
-        if mode == "jeu" and not defi_fini and not pause_bot and time.time() - dernier_coup >= delai_bot:
+        # Horloge du bot : une action toutes les delai_bot secondes
+        elif mode == "jeu" and not defi_fini and not pause_bot and time.time() - prochain_coup >= 0:
             if commandes_bot == []:
-                commandes_bot.append(coup_bot())
-            execution_commande(commandes_bot.pop(0))
-            dernier_coup = time.time()
+                commandes_bot = coup_bot()
+            if commandes_bot != []:
+                execution_commande(commandes_bot.pop(0))
+            prochain_coup = time.time() + delai_bot
+
             dessine_tout()
 
         fltk.mise_a_jour()              # à chaque tour : récupère les clics, touches, etc.
