@@ -677,12 +677,12 @@ def generer(taille_noyau=5, extension_x=1, extension_y=1):
         hauteur += 1
     # fin de la partie extension des animaux
 
-    sortie = [[None] * largeur for li in range(hauteur)]
+    sortie = [[(0, None)] * largeur for li in range(hauteur)]
     for li, col, piece, couleur in animaux:
         sortie[li][col] = (piece, couleur)
 
     #remplissage des cases vides : m cartes de couleur parmi les cases libres
-    libres = [(li, col) for li in range(hauteur) for col in range(largeur) if sortie[li][col] is None]
+    libres = [(li, col) for li in range(hauteur) for col in range(largeur) if sortie[li][col] == (0, None)]
     m = n * n - 2 * n
     choix = [0] * len(libres)
     for k in range(m):

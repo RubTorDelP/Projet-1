@@ -66,7 +66,7 @@ tailles_jouables = taille * taille     # nombre de cases qui ne sont pas des tro
 # Chaque case contient (type_piece, couleur)
 # 0 = vide, 1 = chat, 2 = souris ; None = trou (pas de carte)
 plateau = [[(0, None) for col in range(taille)] for li in range(taille)]
-
+plateau_a_genere = None
 mode = "editeur"            # "editeur" ou "jeu"
 
 # --- Éditeur
@@ -94,8 +94,8 @@ survol = None               # rectangle (virtuel) survolé par la souris
 
 # --- Commande
 commande = ""
-commande_retour = "Tapez aide pour la liste des commandes"
-commande_retour_couleur = "black"
+commande_retour = "les commandes sont interdites"
+commande_retour_couleur = "red"
 # --- bot
 score_bot = 0
 delai_bot = 1
@@ -104,6 +104,7 @@ extension = 0               # lignes + colonnes en plus, réparties au hasard
 instantane = False          # True : le bot agit sans attendre (delai 0)
 pause_bot = False           # True : le bot est en pause
 prochain_bot = 0
+commandes_bot = []
 
 #----------------------------------------------------------------------
 #-----------------------------Redimensionnement-------------------------
@@ -397,6 +398,7 @@ def verif_plateau(plateau):
     entree : le plateau (liste de listes de (type_piece, couleur))
     sortie : la liste des messages d'erreur (vide si le plateau est valide)
     """
+    return []
     n = len(plateau)
     liste_erreurs = []
 
@@ -515,9 +517,11 @@ def cote_grille_couleurs():
 
 def elements_selection():
     """Cases de la colonne fixe et de la grille carrée."""
+    global commandes_bot
     elements = []
 
     if mode == "editeur":
+        
         for i, nom in enumerate(("chat", "souris", "gomme")):
             elements.append((case_colonne(i), "choisir " + nom, outil == nom))
 
@@ -624,7 +628,7 @@ def plateau_en_commande(plateau):
     nombre_couleur = len(couleur_compte) 
     taille = len(plateau)
     commande = []
-
+    commande.append("deselectionner")      # aucun outil ni couleur au depart
     txt = "nouvelle " + str(len(plateau))
     commande.append(txt)
 
@@ -649,7 +653,7 @@ def plateau_en_commande(plateau):
             if plateau[x][y] is None:
                 commande.append("placer " + str(x + 1) + " " + str(y + 1))
 
-    print(commande)
+    
     return commande
 
 
@@ -696,7 +700,7 @@ def generer(taille_noyau=5, extension_x=1, extension_y=1):
     while any(couleur_chat[i] == couleur_souris[j] and abs(i - j) <= 1 and abs(c[i] - s[j]) <= 1 for i in range(n) for j in range(n)):
         random.shuffle(couleur_souris)
         essais += 1
-        print()
+        
         if essais > 100:          # positions impossibles : on recommence tout
             return generer(taille_noyau, extension_x, extension_y)
     
@@ -728,12 +732,12 @@ def generer(taille_noyau=5, extension_x=1, extension_y=1):
         hauteur += 1
     # fin de la partie extension des animaux
 
-    sortie = [[None] * largeur for li in range(hauteur)]
+    sortie = [[(0, None)] * largeur for li in range(hauteur)]
     for li, col, piece, couleur in animaux:
         sortie[li][col] = (piece, couleur)
 
     #remplissage des cases vides : m cartes de couleur parmi les cases libres
-    libres = [(li, col) for li in range(hauteur) for col in range(largeur) if sortie[li][col] is None]
+    libres = [(li, col) for li in range(hauteur) for col in range(largeur) if sortie[li][col] == (0, None)]
     m = n * n - 2 * n
     choix = [0] * len(libres)
     for k in range(m):
@@ -816,9 +820,15 @@ def demarre_jeu():
 
     # Au début du défi, un chat et une souris sont dévoilés
     for piece in (1, 2):
-        cases = [(li, col) for li in range(taille) for col in range(taille) if plateau[li][col][0] == piece]
+        cases = [(li, col) for li in range(taille) for col in range(taille) if plateau[li][col] is not None and plateau[li][col][0] == piece]
         li, col = random.choice(cases)
         revele[li][col] = True
+    
+    """for li in range(taille):
+        for col in range(taille):
+            if plateau[li][col][] ==  :
+
+                revele[li][col] = True"""
 
     message("Défi de Joueur " + str(joueur_defi + 1) + " : un chat et une souris sont dévoilés. À vous !", "green")
 
@@ -869,7 +879,7 @@ def touche_commande(touche):
         commande = commande + touche
 
 
-AIDE_EDITEUR = ("charger <nom> | sauvegarder <nom> | nouvelle [n]| generer [n]| verifier\n" "choisir chat|souris|gomme|trou | couleur <nom> | placer <li> <col>\n" "annuler | effacer | vies <n> | joueurs <n> | jouer | resetall")
+AIDE_EDITEUR = ("les commandes sont  interdites")
 
 AIDE_JEU = ("choisir chat|souris|vide|gomme|vert|gris|blanc\n" "annoncer <li> <col> <chat|souris|vide>\n" "jeton <li> <col> <vert|gris|blanc|gomme> | abandon | editer")
 
@@ -886,7 +896,8 @@ def execution_commande(txt):
     message("")     # efface le message précédent
 
     if mots[0] == "aide":
-        message(AIDE_EDITEUR if mode == "editeur" else AIDE_JEU)
+        #message(AIDE_EDITEUR if mode == "editeur" else AIDE_JEU)
+        pass
     elif mode == "editeur":
         commande_editeur(mots)
     else:
@@ -896,7 +907,7 @@ def execution_commande(txt):
 def commande_editeur(mots):
     """Commandes disponibles en mode éditeur."""
     global plateau, taille, outil, couleur_choisie, historique
-    global vies_init, nb_joueurs, scores, joueur_defi
+    global vies_init, nb_joueurs, scores, joueur_defi, plateau_a_genere
     global nb_couleurs, extension, instantane, pause_bot, delai_bot,commandes_bot
 
     if mots[0] == "charger":
@@ -952,7 +963,7 @@ def commande_editeur(mots):
         else:
             outil = mots[1]
 
-    elif mots[0] == "couleur":
+    elif mots[0] == "couleur" :
         if len(mots) < 2 or mots[1] not in couleurs[:int(tailles_jouables ** 0.5)]:
             message("Erreur : couleur inconnue pour cette grille", "red")
         elif couleur_choisie == mots[1]:
@@ -1031,6 +1042,10 @@ def commande_editeur(mots):
         historique = []
         commandes_bot = plateau_en_commande(plateau_a_genere)
         message("Grille générée : " + str(nb_couleurs) + " couleurs, +" + str(extension_x) + " colonne(s), +" + str(extension_y) + " ligne(s)", "green")
+        #
+    elif mots[0] == "deselectionner":
+        outil = None
+        couleur_choisie = None
 
     elif mots[0] == "instantane":
         instantane = not instantane
@@ -1052,7 +1067,16 @@ def commande_editeur(mots):
             message("Nombre de joueurs : " + str(n) + " (scores remis à zéro)", "green")
 
     elif mots[0] == "jouer":
-        demarre_jeu()
+        
+        #
+        # 
+        #print(plateau)
+        if plateau_a_genere is None:
+            message("Erreur : cliquez d'abord sur Générer", "red")
+        else:
+            plateau = plateau_a_genere
+            taille = len(plateau)
+            demarre_jeu()
 
     elif mots[0] == "generer":
         # generer [n] [extension_x] [extension_y]
@@ -1163,9 +1187,14 @@ def dessine_plateau():
         for col in range(taille):
 
             ax, ay, bx, by = coins_case(li, col, *zone_plateau, taille)
-            if plateau[li][col] is None:
+            if plateau[li][col] is None :
                 affiche_rectangle(ax, ay, bx, by, couleur=COULEUR_FOND, remplissage=COULEUR_FOND)
                 continue
+
+            if plateau[li][col] is None :
+                affiche_rectangle(ax, ay, bx, by, couleur="#FFFFFF", remplissage="#FFFFFF")
+                continue
+
             type_piece, couleur = plateau[li][col]
             t = bx - ax
 
@@ -1316,7 +1345,10 @@ if __name__ == "__main__":
             if element is not None:
                 rect, cmd = element
                 if cmd is not None:
-                    execution_commande(cmd)
+                    if commandes_bot != [] and cmd.split()[0] in ("couleur", "choisir"):
+                        message("Attendez la fin du bot", "red")
+                    else:
+                        execution_commande(cmd)
                 else:
                     li, col = case_de(x, y, *zone_plateau, taille)
                     clic_plateau(li, col)
@@ -1327,7 +1359,8 @@ if __name__ == "__main__":
             dessine_tout()
 
         elif typeEv == "Touche":
-            touche_commande(fltk.touche(ev))
+            
+            #touche_commande(fltk.touche(ev))
             dessine_tout()
 
         # Horloge du bot : une action toutes les delai_bot secondes
