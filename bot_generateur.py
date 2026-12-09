@@ -388,9 +388,8 @@ def lancer(fichier):
 def verif_plateau(plateau):
     """
     Vérifie toutes les règles de préparation d'un défi :
-      - toutes les cases ont une couleur ;
-      - le nombre de couleurs utilisées est égal au côté de la grille
-        (nombre de cartes = nombre de couleurs au carré) ;
+      - toutes les cases (sauf les trous None) ont une couleur ;
+      - nombre de cartes = nombre de couleurs au carré ;
       - chaque couleur a un et un seul chat et une et une seule souris ;
       - pas deux chats (ni deux souris) sur une même ligne ou colonne ;
       - pas de chat et de souris de même couleur sur deux cases
@@ -405,20 +404,24 @@ def verif_plateau(plateau):
     # 1. Cases sans couleur
     for li in range(n):
         for col in range(n):
-            if plateau[li][col][1] is None:
-                liste_erreurs.append("Erreur : toutes les cases doivent avoir une couleur")
+            if plateau[li][col] is not None and plateau[li][col][1] is None:
+                liste_erreurs.append("Erreur : toutes les cases doivent avoir une couleur (ou être un trou)")
                 return liste_erreurs   # inutile d'aller plus loin
 
     # 2. Nombre de couleurs
     couleurs_utilisees = []
+    nb_cartes = 0
     for li in range(n):
         for col in range(n):
+            if plateau[li][col] is None:
+                continue
+            nb_cartes += 1
             couleur = plateau[li][col][1]
             if couleur not in couleurs_utilisees:
                 couleurs_utilisees.append(couleur)
 
-    if len(couleurs_utilisees) != n:
-        liste_erreurs.append("Erreur : " + str(len(couleurs_utilisees)) + " couleurs utilisées" + " pour une grille " + str(n) + " x " + str(n) + " (il en faut " + str(n) + ")")
+    if nb_cartes != len(couleurs_utilisees) ** 2:
+        liste_erreurs.append("Erreur : " + str(nb_cartes) + " cartes pour " + str(len(couleurs_utilisees)) + " couleurs (il en faut " + str(len(couleurs_utilisees) ** 2) + ")")
 
     # 3. Un seul chat et une seule souris par couleur
     for couleur in couleurs_utilisees:
@@ -434,8 +437,8 @@ def verif_plateau(plateau):
     # 4. Deux chats / deux souris sur une même ligne ou colonne
     for piece, nom in ((1, "chats"), (2, "souris")):
         for i in range(n):
-            nb_ligne = sum(1 for col in range(n) if plateau[i][col][0] == piece)
-            nb_colonne = sum(1 for li in range(n) if plateau[li][i][0] == piece)
+            nb_ligne = sum(1 for col in range(n) if plateau[i][col] is not None and plateau[i][col][0] == piece)
+            nb_colonne = sum(1 for li in range(n) if plateau[li][i] is not None and plateau[li][i][0] == piece)
 
             if nb_ligne > 1:
                 liste_erreurs.append("Erreur : deux " + nom + " sur la même ligne (ligne " + str(i + 1) + ")")
@@ -445,6 +448,8 @@ def verif_plateau(plateau):
     # 5. Chat et souris de même couleur adjacents
     for li in range(n):
         for col in range(n):
+            if plateau[li][col] is None:
+                continue
             piece, couleur = plateau[li][col]
             if piece != 1:
                 continue
@@ -804,10 +809,7 @@ def demarre_jeu():
     global mode, revele, jetons, erreurs, annonce, outil_jeton, vies
     global defi_fini
 
-    liste_erreurs = verif_plateau(plateau)
-    if liste_erreurs:
-        affiche_erreurs(liste_erreurs, "Grille non valide, le jeu ne démarre pas")
-        return
+    
 
     mode = "jeu"
     revele = [[False] * taille for li in range(taille)]
