@@ -677,12 +677,12 @@ def generer(taille_noyau=5, extension_x=1, extension_y=1):
         hauteur += 1
     # fin de la partie extension des animaux
 
-    sortie = [[None] * largeur for li in range(hauteur)]
+    sortie = [[(0, None)] * largeur for li in range(hauteur)]
     for li, col, piece, couleur in animaux:
         sortie[li][col] = (piece, couleur)
 
     #remplissage des cases vides : m cartes de couleur parmi les cases libres
-    libres = [(li, col) for li in range(hauteur) for col in range(largeur) if sortie[li][col] is None]
+    libres = [(li, col) for li in range(hauteur) for col in range(largeur) if sortie[li][col] == (0, None)]
     m = n * n - 2 * n
     choix = [0] * len(libres)
     for k in range(m):
@@ -741,7 +741,7 @@ def lire_entier(mots):
 
 def nombre_trouves(piece):
     """Nombre de pièces (1 chat, 2 souris) déjà retournées en mode jeu."""
-    return sum(1 for li in range(taille) for col in range(taille) if revele[li][col] and plateau[li][col][0] == piece)
+    return sum(1 for li in range(taille) for col in range(taille) if revele[li][col] and plateau[li][col] is not None and plateau[li][col][0] == piece)
 
 
 def demarre_jeu():
@@ -756,6 +756,11 @@ def demarre_jeu():
 
     mode = "jeu"
     revele = [[False] * taille for li in range(taille)]
+    # trous et cases blanches : rien à deviner, déjà retournés
+    for li in range(taille):
+        for col in range(taille):
+            if plateau[li][col] is None or plateau[li][col] == (0, None):
+                revele[li][col] = True
     jetons = [[set() for col in range(taille)] for li in range(taille)]
     erreurs = set()
     annonce = None
@@ -765,7 +770,7 @@ def demarre_jeu():
 
     # Au début du défi, un chat et une souris sont dévoilés
     for piece in (1, 2):
-        cases = [(li, col) for li in range(taille) for col in range(taille) if plateau[li][col][0] == piece]
+        cases = [(li, col) for li in range(taille) for col in range(taille) if plateau[li][col] is not None and plateau[li][col][0] == piece]
         li, col = random.choice(cases)
         revele[li][col] = True
 
@@ -1022,7 +1027,8 @@ def commande_jeu(mots):
                 erreurs.add((li, col))
                 message("Raté : c'était " + NOMS_PIECES[piece] + ". Il reste " + str(vies) + " vie(s).", "red")
 
-            if nombre_trouves(1) == taille and nombre_trouves(2) == taille:
+            nb_animaux = sum(1 for ligne in plateau for case in ligne if case is not None and case[0] == 1)
+            if nombre_trouves(1) == nb_animaux and nombre_trouves(2) == nb_animaux:
                 fin_defi(True)
             elif vies == 0:
                 fin_defi(False)
@@ -1075,8 +1081,7 @@ def dessine_plateau():
 
             ax, ay, bx, by = coins_case(li, col, *zone_plateau, taille)
             if plateau[li][col] is None:
-                affiche_rectangle(ax, ay, bx, by, couleur=COULEUR_FOND, remplissage=COULEUR_FOND)
-                continue
+                continue            # les trous sont dessinés à la fin, par-dessus la grille
             type_piece, couleur = plateau[li][col]
             t = bx - ax
 
@@ -1100,6 +1105,13 @@ def dessine_plateau():
                         affiche_cercle(x, y, r, JETONS[nom])
 
     affiche_grille(*zone_plateau, taille)
+
+    # Trous dessinés en dernier pour cacher les traits de la grille
+    for li in range(taille):
+        for col in range(taille):
+            if plateau[li][col] is None:
+                ax, ay, bx, by = coins_case(li, col, *zone_plateau, taille)
+                affiche_rectangle(ax, ay, bx, by, couleur=COULEUR_FOND, remplissage=COULEUR_FOND, epaisseur=4)
 
 
 def dessine_selection():

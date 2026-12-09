@@ -566,7 +566,7 @@ def boutons():
         liste.append(((x1 - 120, 555, x1, 595), "Prêt ?", "jouer"))
 
     else:
-        textes = [("<- Éditeur", "editer"), ("Aide", "aide"), ("Abandon", "abandon")]
+        textes = [("<- Éditeur", "editer"), ("Aide", "aide"), ("Jeu suivant", "suivant") if defi_fini else ("Abandon", "abandon")]
         larg = (x1 - x0 - 2 * 10) / 3
         for i, (texte, cmd) in enumerate(textes):
             bx = x0 + i * (larg + 10)
@@ -836,20 +836,17 @@ def demarre_jeu():
 
 def fin_defi(gagne):
     """Termine le défi et met à jour les scores selon les règles."""
-    global defi_fini, revele
+    global defi_fini, revele, score_bot
 
     defi_fini = True
-    equipe = [j for j in range(nb_joueurs) if j != joueur_defi]
 
     if gagne:
-        for j in equipe:
-            scores[j] += vies
-        message("Défi réussi ! Chaque joueur de l'équipe marque " + str(vies) + " point(s).\nCliquez sur <- Éditeur pour " + "le défi suivant.", "green")
+        scores[0] += vies
+        message("Défi réussi ! Vous marquez " + str(vies) + " point(s).\nCliquez sur Jeu suivant.", "green")
     else:
-        points = vies_init * len(equipe)
-        scores[joueur_defi] += points
+        score_bot += vies_init
         revele = [[True] * taille for li in range(taille)]
-        message("Défi perdu ! Joueur " + str(joueur_defi + 1) + " marque " + str(points) + " point(s).\nCliquez sur <- Éditeur pour " + "le défi suivant.", "red")
+        message("Défi perdu ! Le bot marque " + str(vies_init) + " point(s).\nCliquez sur Jeu suivant.", "red")
 
 
 def affiche_erreurs(liste_erreurs, titre):
@@ -1136,7 +1133,7 @@ def commande_jeu(mots):
                 erreurs.add((li, col))
                 message("Raté : c'était " + NOMS_PIECES[piece] + ". Il reste " + str(vies) + " vie(s).", "red")
 
-            if nombre_trouves(1) == taille and nombre_trouves(2) == taille:
+            if nombre_trouves(1) == nb_couleurs and nombre_trouves(2) == nb_couleurs:
                 fin_defi(True)
             elif vies == 0:
                 fin_defi(False)
@@ -1156,6 +1153,14 @@ def commande_jeu(mots):
                 jetons[li][col].discard(mots[3])   # second clic : retire
             else:
                 jetons[li][col].add(mots[3])
+
+    elif mots[0] == "suivant":
+        # sauvegarde, lance un nouveau bot générateur puis ferme celui-ci
+        sauvegarder_parametre()
+        lancer("bot_generateur.py")
+        time.sleep(0.5)
+        fltk.ferme_fenetre()
+        exit()
 
     elif mots[0] == "abandon":
         if defi_fini:
@@ -1271,7 +1276,7 @@ def dessine_info():
 
     equipe = ", ".join("Joueur " + str(j + 1) for j in range(nb_joueurs) if j != joueur_defi)
     coeurs = "♥" * vies + "♡" * (vies_init - vies)
-    texte_scores = "  ".join("J" + str(j + 1) + "=" + str(scores[j]) for j in range(nb_joueurs))
+    texte_scores = "J1=" + str(scores[0]) + "  Bot=" + str(score_bot)
 
     affiche_texte(x0 + 15, y0 + 15, "Défi proposé par : Joueur " + str(joueur_defi + 1), 15)
     affiche_texte(x0 + 15, y0 + 50, "Équipe : " + equipe, 14)
